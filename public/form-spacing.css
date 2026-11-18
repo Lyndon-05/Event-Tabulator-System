@@ -1,0 +1,28 @@
+/* Space form actions without affecting navigation, password toggles, or score controls. */
+:is(.staff-main, .content, .event-detail-inner) form > :is(.form-actions, .admin-form-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+}
+:is(.staff-main, .content, .event-detail-inner) form > :is(.form-grid, label, fieldset) + :is(.form-actions, .admin-form-actions) {
+  margin-top: 1.25rem;
+}
+:is(.staff-main, .content, .event-detail-inner) form > :is(label, .form-grid, fieldset) + button[type="submit"] {
+  margin-top: 1rem;
+}
+:is(.staff-main, .content, .event-detail-inner) form > button[type="submit"] + button[type="submit"] {
+  margin-left: .5rem;
+}
+.staff-main .organizer-events details > form + p { margin-top: 1rem; }
+.content .workspace-empty form { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+.content .workspace-empty form > button[type="submit"] + button[type="submit"] { margin-left: 0; }
+/* Adjacent record-level actions wrap with room for touch and keyboard use. */
+:is(.content, .staff-main) :is(.workspace-actions-buttons, .heading-actions, .participant-photo-actions, .scoreboard-save) {
+  gap: .75rem;
+}
+:is(.content, .staff-main) :is(.record-card, .panel, .workspace-empty) > form + form { margin-top: .75rem; }
+:is(.content, .staff-main) :is(.record-card, .panel) > :is(a.btn-primary, a.btn-secondary, a.staff-button) + :is(a.btn-primary, a.btn-secondary, a.staff-button) { margin-left: .5rem; }
+@media (max-width: 600px) {
+  :is(.staff-main, .content, .event-detail-inner) form > :is(.form-actions, .admin-form-actions) { gap: .75rem; }
+}

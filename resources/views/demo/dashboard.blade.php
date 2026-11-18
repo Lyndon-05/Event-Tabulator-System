@@ -1,0 +1,38 @@
+@php
+$stats = match($role) {
+    'organizer'=>[['calendar-days','3','Assigned Events','blue'],['radio','1','Active Events','green'],['users-round','25','Registered Participants','purple'],['gavel','3','Assigned Judges','gold'],['calendar','1','Upcoming Competitions','teal'],['activity','67%','Preparation Progress','orange']],
+    'judge'=>[['calendar-days','1','Assigned Events','blue'],['users-round','5','Participants to Score','purple'],['circle-check','5','Completed Scores','green'],['clock-3','0','Pending Scores','orange'],['activity','100%','Scoring Progress','gold']],
+    'tabulator'=>[['radio','1','Active Competitions','green'],['users-round','25','Total Participants','purple'],['circle-check','15','Submitted Scores','blue'],['clock-3','0','Pending Showcase Scores','orange'],['trophy','1','Completed Rankings','gold'],['badge-plus','26','Team Points Awarded','teal']],
+    'viewer'=>[['calendar-days','3','Available Events','blue'],['radio','1','Ongoing Competitions','green'],['circle-check','1','Completed Competitions','purple'],['award','1','Published Results','gold'],['trophy','11','Leading Team Points','teal']],
+};
+@endphp
+@php
+    $roleActions = match ($role) {
+        'organizer' => ['Prepare your events', 'Review the people and details needed for each sample competition.', [['events', 'View my events', 'calendar-days'], ['participants', 'Review participants', 'users-round'], ['judges', 'See assigned judges', 'gavel']]],
+        'judge' => ['Your judging workspace', 'Review your assigned example and practice scoring a participant.', [['events', 'View assigned event', 'calendar-days'], ['scoring', 'Open practice scoring', 'clipboard-pen'], ['submitted', 'See example submissions', 'circle-check']]],
+        'tabulator' => ['Competition overview', 'Explore practice scoreboards and review the sample results and awards.', [['match', 'Open competition examples', 'trophy'], ['monitoring', 'Review sample scores', 'activity'], ['points', 'Understand sample points', 'badge-plus']]],
+        'viewer' => ['Follow the competitions', 'Browse the example schedule, sports scoreboard, and fictional results.', [['events', 'Browse events', 'calendar-days'], ['sports', 'View sports scoreboards', 'monitor'], ['results', 'See example results', 'award']]],
+    };
+@endphp
+<section class="role-priority" aria-labelledby="role-priority-title"><div class="role-priority-heading"><div><span class="sports-kicker">{{ strtoupper($labels[$role]) }} · EXAMPLE WORKSPACE</span><h2 id="role-priority-title">{{ $roleActions[0] }}</h2><p>{{ $roleActions[1] }}</p></div><span class="results-example-badge">Fictional data</span></div><div class="role-priority-actions">@foreach($roleActions[2] as [$destination, $text, $icon])<a href="{{ route('demo',[$role,$destination]) }}"><span class="role-action-icon"><i data-lucide="{{ $icon }}" aria-hidden="true"></i></span><span>{{ $text }}<small>Open preview</small></span><span aria-hidden="true">→</span></a>@endforeach</div></section>
+<div class="welcome-banner"><div><div class="banner-tag">✦ YOUR {{ strtoupper($labels[$role]) }} WORKSPACE</div><h2>Make every moment count.</h2><p>Stay connected to the people and performances that make every event special.</p><a href="{{ route('demo',[$role,'events']) }}">Explore events →</a></div><div class="banner-art"><i data-lucide="trophy"></i><span>CELEBRATE<br>EVERY WIN</span></div></div>
+<div class="section-title"><div><h2>At a glance</h2><p>Preview overview</p></div><span class="period">ADFC · Events showcase</span></div><div class="stats-grid">@foreach($stats as [$icon,$number,$label,$color])<div class="stat-card"><div class="stat-top"><span class="stat-icon {{ $color }}"><i data-lucide="{{ $icon }}"></i></span></div><strong>{{ $number }}</strong><h3>{{ $label }}</h3><p>Preview data</p></div>@endforeach</div>
+@php
+    $dashboardEvents = $role === 'judge' ? array_slice($events, 0, 1) : ($role === 'tabulator' ? array_slice($events, 1, 1) : $events);
+@endphp
+<div class="dashboard-grid">
+    <x-card title="{{ $role === 'judge' ? 'Your assigned event' : ($role === 'tabulator' ? 'Active competition' : 'Event schedule') }}" subtitle="Fictional competition schedule">
+        <div class="mobile-records">@foreach($dashboardEvents as $event)<article class="record-card"><div class="record-card-heading"><div><strong>{{ $event['name'] }}</strong><p>{{ $event['category'] }} · {{ $event['date'] }}</p></div><x-badge :status="$event['status']" /></div></article>@endforeach</div>
+        <div class="table-wrap desktop-records"><table><thead><tr><th>EVENT</th><th>DATE</th><th>STATUS</th></tr></thead><tbody>@foreach($dashboardEvents as $event)<tr><td><strong>{{ $event['name'] }}</strong><small>{{ $event['category'] }}</small></td><td>{{ $event['date'] }}</td><td><x-badge :status="$event['status']" /></td></tr>@endforeach</tbody></table></div>
+        <a class="text-link inline-block mt-4" href="{{ route('demo',[$role,'events']) }}">View {{ $role === 'judge' ? 'assigned event' : 'events' }} →</a>
+    </x-card>
+    @if($role === 'organizer')
+        <x-card title="Event preparation" subtitle="Intercollege Quiz Bowl · Example progress"><div class="monitor-summary"><strong>67%</strong><span>sample judge assignment progress</span><div class="progress" role="progressbar" aria-label="Sample judge assignment progress" aria-valuenow="67" aria-valuemin="0" aria-valuemax="100"><span style="width:67%"></span></div></div><p class="dashboard-help">Review the example preparation checklist for registration, judges, venue, and scores.</p><a class="text-link inline-block mt-4" href="{{ route('demo',['organizer','progress']) }}">View event progress →</a></x-card>
+    @elseif($role === 'judge')
+        <x-card title="Your scoring progress" subtitle="ADFC Talent Showcase · Sample submissions"><div class="monitor-summary"><strong>5 of 5</strong><span>participants have example scores</span><div class="progress" role="progressbar" aria-label="Sample scoring progress" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"><span style="width:100%"></span></div></div><p class="dashboard-help">These example submissions are separate from your practice scores. Practice scores are not saved.</p><a class="text-link inline-block mt-4" href="{{ route('demo',['judge','scoring']) }}">Open scoring practice →</a></x-card>
+    @elseif($role === 'tabulator')
+        <x-card title="Scores to review" subtitle="ADFC Talent Showcase · Example submissions"><div class="monitor-summary"><strong>15 of 15</strong><span>sample judge scores submitted</span><div class="progress" role="progressbar" aria-label="Sample submission progress" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100"><span style="width:100%"></span></div></div><p class="dashboard-help">The ongoing Quiz Bowl has no sample judging records. These scores do not represent live submissions.</p><a class="text-link inline-block mt-4" href="{{ route('demo',['tabulator','monitoring']) }}">Review sample scores →</a></x-card>
+    @else
+        <x-card title="Example result highlight" subtitle="ADFC Talent Showcase · Fictional published result"><div class="dashboard-result"><span class="rank-number medal-1">1</span><div><strong>{{ $participants[0]['name'] }}</strong><p>{{ $participants[0]['team'] }}</p></div><strong>{{ number_format($participants[0]['score'], 2) }}</strong></div><p class="dashboard-help">This example result is not connected to live competitions.</p><a class="text-link inline-block mt-4" href="{{ route('demo',['viewer','results']) }}">See example results →</a></x-card>
+    @endif
+</div>

@@ -1,0 +1,27 @@
+/* Sports forms within the shared administrator workspace. */
+.sports-content { max-width: 1200px; }
+.sports-content .panel { background: #fefefe; border: 1px solid #dce3eb; border-radius: 1rem; padding: 1.4rem; box-shadow: 0 5px 20px #2521a90a; margin-bottom: 1.25rem; }
+.sports-content h2 { margin: 0 0 .5rem; color: #2521a9; font-size: 1.35rem; }
+.sports-content h3 { margin: 0 0 .5rem; color: #2521a9; font-size: 1.05rem; }
+.sports-content .muted { color: #53657a; }
+.sports-content .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin-top: 1.2rem; }
+.sports-content .form-grid label { display: flex; flex-direction: column; gap: .35rem; font-weight: 700; font-size: .9rem; }
+.sports-content .form-grid label span { font-weight: 400; color: #53657a; }
+.sports-content :is(input, select) { width: 100%; min-height: 2.8rem; border: 1px solid #9caec0; border-radius: .5rem; background: white; color: #24344a; padding: .6rem; font: inherit; }
+.sports-content button { min-height: 44px; border: 1px solid #332eb1; border-radius: .5rem; background: #332eb1; color: white; font: inherit; font-weight: 700; padding: .7rem 1rem; cursor: pointer; }
+.sports-content button:hover { background: #2521a9; }
+.sports-content button.danger { background: white; border-color: #a12d2d; color: #8b2424; }
+.sports-content button.danger:hover { background: #fff0ef; }
+.sports-content .form-actions { grid-column: 1 / -1; }
+.sports-content .section-heading { margin: 2rem 0 1rem; }
+.sports-content :is(.match-heading, .assignment) { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
+.sports-content .status { background: #e7eef7; color: #2521a9; padding: .3rem .75rem; border-radius: 2rem; font-size: .8rem; font-weight: 700; white-space: nowrap; }
+.sports-content .score-display { font-size: 2rem; font-weight: 800; color: #2521a9; margin: .8rem 0 0; }
+.sports-content .update-form { border-top: 1px solid #e1e8ef; padding-top: 1rem; }
+.sports-content .empty { text-align: center; padding: 2.5rem; }
+.sports-content .feedback.error { background: #fff0ef; color: #8b2424; border: 1px solid #d98c86; border-radius: .7rem; padding: 1rem; margin: 1rem 0; }
+@media (max-width: 700px) {
+  .sports-content .form-grid { grid-template-columns: 1fr; }
+  .sports-content :is(.match-heading, .assignment) { flex-direction: column; }
+  .sports-content .assignment :is(form, button) { width: 100%; }
+}

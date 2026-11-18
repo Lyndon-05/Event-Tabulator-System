@@ -1,0 +1,8 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Change temporary password | ADFC</title><link rel="stylesheet" href="{{ asset('landing.css') }}"><link rel="stylesheet" href="{{ asset('action-buttons.css') }}?v={{ filemtime(public_path('action-buttons.css')) }}"><link rel="stylesheet" href="{{ asset('password-visibility.css') }}?v={{ filemtime(public_path('password-visibility.css')) }}"><script defer src="{{ asset('password-visibility.js') }}?v={{ filemtime(public_path('password-visibility.js')) }}"></script></head>
+<body><main class="site-container event-detail-inner" style="padding-top:40px"><section class="event-detail-card"><h1>Change your temporary password</h1><p>You must choose a new password before accessing your workspace.</p>
+@if($errors->any())<div role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+<form class="staff-registration-form" method="POST" action="{{ route('staff.password.update') }}">@csrf
+<label>Temporary password<input type="password" name="current_password" required autocomplete="current-password" maxlength="72"></label>
+<label>New password<input type="password" name="password" required minlength="8" maxlength="72" autocomplete="new-password"></label>
+<label>Confirm new password<input type="password" name="password_confirmation" required minlength="8" maxlength="72" autocomplete="new-password"></label><button type="submit">Change password</button></form>
+<form method="POST" action="{{ route('logout') }}">@csrf<button type="submit">Cancel and sign out</button></form></section></main></body></html>

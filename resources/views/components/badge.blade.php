@@ -1,0 +1,2 @@
+@props(['status'])
+<span class="badge {{ in_array($status, ['Ongoing','Submitted','Active']) ? 'badge-green' : (in_array($status, ['Pending','Upcoming']) ? 'badge-amber' : 'badge-blue') }}"><span class="badge-dot"></span>{{ $status }}</span>

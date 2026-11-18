@@ -1,0 +1,8 @@
+.staff-registration-form{display:grid;gap:1rem;max-width:640px;margin:1.25rem 0 0}
+.staff-registration-form label{display:grid;gap:.45rem;font-weight:700;min-width:0}
+.staff-registration-form :is(input,select){width:100%;min-height:46px;padding:.65rem .8rem;border:1px solid #aebbd0;border-radius:.6rem;background:#fff;color:#1c2943;font:inherit}
+.staff-registration-form button[type=submit]{justify-self:start;margin-top:.25rem}
+.staff-registration-form [data-person-fallback][hidden],.staff-registration-form [data-person-enhanced][hidden]{display:none!important}
+.staff-registration-form .staff-form-help{margin:.5rem 0 0;color:#53657a;font-size:.9rem;line-height:1.5}
+.staff-registration-form :is(input,select):focus-visible{outline:3px solid #433fb1;outline-offset:2px}
+@media(max-width:600px){.staff-registration-form button[type=submit]{width:100%}}

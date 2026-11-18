@@ -1,0 +1,85 @@
+<?php
+/** Isolated SQLite staff provisioning tests; never connects to configured database. */
+declare(strict_types=1);
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
+require dirname(__DIR__).'/vendor/autoload.php';
+$app=require dirname(__DIR__).'/bootstrap/app.php'; $kernel=$app->make(Illuminate\Contracts\Http\Kernel::class); $kernel->bootstrap();
+app()->instance('request', Request::create('http://localhost/'));
+config(['database.default'=>'staff_test','database.connections.staff_test'=>['driver'=>'sqlite','database'=>':memory:','prefix'=>'','foreign_key_constraints'=>true],'session.driver'=>'array','cache.default'=>'array']); DB::purge('staff_test');
+if(DB::connection()->getDatabaseName()!==':memory:') throw new RuntimeException('Isolated database required');
+Schema::create('users',function(Blueprint $t){$t->increments('user_id');$t->string('user_uid')->nullable()->unique();$t->string('username')->unique();$t->string('full_name');$t->string('password_hash');$t->string('status');$t->integer('student_id')->nullable();$t->boolean('must_change_password')->default(false);});
+Schema::create('students',function(Blueprint $t){$t->increments('student_id');$t->string('student_number')->nullable();$t->string('first_name');$t->string('last_name');$t->string('record_status');});
+Schema::create('employee_details',function(Blueprint $t){$t->integer('user_id')->primary();$t->string('employee_code');$t->string('employment_status');});
+Schema::create('access_roles',function(Blueprint $t){$t->increments('role_id');$t->string('role_name')->unique();$t->text('description')->nullable();$t->boolean('is_active');});
+Schema::create('user_access_roles',function(Blueprint $t){$t->integer('user_id');$t->integer('role_id');$t->string('module_code');$t->primary(['user_id','role_id','module_code']);$t->foreign('user_id')->references('user_id')->on('users');$t->foreign('role_id')->references('role_id')->on('access_roles');});
+Schema::create('competition_staff_requests',function(Blueprint $t){$t->increments('id');$t->string('full_name');$t->string('username')->unique();$t->string('password_hash');$t->string('requested_role');$t->string('status');$t->integer('reviewed_by')->nullable();$t->timestamp('reviewed_at')->nullable();$t->integer('user_id')->nullable();$t->timestamps();});
+Schema::create('competitions',function(Blueprint $t){$t->increments('event_id');$t->string('event_name');$t->string('event_category');$t->date('event_date')->nullable();$t->string('status');$t->text('description')->nullable();$t->integer('created_by')->nullable();$t->string('record_uuid')->nullable();$t->boolean('is_published')->default(false);});
+DB::table('competitions')->insert([['event_id'=>1,'event_name'=>'Published Pageant','event_category'=>'Pageant','status'=>'Upcoming','is_published'=>1],['event_id'=>2,'event_name'=>'Private Event Sentinel','event_category'=>'Sports','status'=>'Upcoming','is_published'=>0]]);
+DB::table('users')->insert(['user_id'=>1,'username'=>'admin','full_name'=>'Admin','password_hash'=>Hash::make('admin-password'),'status'=>'Active']);
+DB::table('access_roles')->insert([['role_id'=>1,'role_name'=>'Event Tabulation Administrator','is_active'=>1],['role_id'=>4,'role_name'=>'Event Tabulation Organizer','is_active'=>0]]);
+DB::table('user_access_roles')->insert(['user_id'=>1,'role_id'=>1,'module_code'=>'event']);
+$session=app('session.store'); $session->start(); $session->put('admin_id',1);
+function reqStaff(array $data): Request { $r=Request::create('/','POST',$data);$r->setLaravelSession(app('session.store'));return $r; }
+function okStaff(bool $ok,string $label):void{echo ($ok?'PASS ':'FAIL ').$label.PHP_EOL;if(!$ok)exit(1);}
+$registration=new App\Http\Controllers\StaffRegistrationController(); $accounts=new App\Http\Controllers\StaffApplicationsController(); $login=new App\Http\Controllers\LoginController();
+$payload=['full_name'=>'Judge Applicant','username'=>'judge1','password'=>'judge-password','password_confirmation'=>'judge-password'];
+$registration->store(reqStaff($payload),'judge'); $application=DB::table('competition_staff_requests')->where('username','judge1')->first();
+okStaff($application && $application->status==='Pending' && Hash::check('judge-password',$application->password_hash) && !DB::table('users')->where('username','judge1')->exists(),'application pending with hashed password and no account');
+$accounts->review(reqStaff(['decision'=>'approve']),$application->id); $user=DB::table('users')->where('username','judge1')->first();
+$judgeRole=DB::table('access_roles')->where('role_name','Event Tabulation Judge')->first();
+okStaff($user && $judgeRole && $judgeRole->is_active && DB::table('user_access_roles')->where('user_id',$user->user_id)->where('role_id',$judgeRole->role_id)->where('module_code','event')->exists() && DB::table('competition_staff_requests')->where('id',$application->id)->value('password_hash')==='', 'approval creates missing role and scoped account and clears request hash');
+try{$accounts->review(reqStaff(['decision'=>'approve']),$application->id);okStaff(false,'repeat review rejected');}catch(ValidationException $e){okStaff(true,'repeat review rejected');}
+$session->flush(); $response=$login->loginRole(reqStaff(['username'=>'judge1','password'=>'judge-password']),'judge'); okStaff(str_contains($response->getTargetUrl(),'/staff/workspace'),'approved judge can sign in');
+$workspace=(new App\Http\Controllers\StaffWorkspaceController())->show(reqStaff([]));
+okStaff($workspace->getStatusCode()===200 && str_contains($workspace->getContent(),'Assigned events and score submission are not available yet.') && !str_contains($workspace->getContent(),'Create match'),'judge workspace accurately describes unavailable scoring');
+$session->flush(); $session->put('admin_id',1);
+DB::table('students')->insert(['student_id'=>1,'student_number'=>'S1','first_name'=>'Student','last_name'=>'One','record_status'=>'Active']);
+DB::table('users')->insert([['user_id'=>30,'username'=>'employee1','full_name'=>'Employee One','password_hash'=>Hash::make('employee-password'),'status'=>'Active','student_id'=>null],['user_id'=>31,'username'=>'student1','full_name'=>'Student One','password_hash'=>Hash::make('student-password'),'status'=>'Active','student_id'=>1]]);
+DB::table('employee_details')->insert(['user_id'=>30,'employee_code'=>'E1','employment_status'=>'Active']);
+DB::table('access_roles')->where('role_id',4)->update(['is_active'=>1]);
+$accounts->assignExisting(reqStaff(['role'=>'Event Organizer','user_id'=>30]));
+$accounts->assignExisting(reqStaff(['role'=>'Tabulator','user_id'=>31]));
+okStaff(App\Support\EventRoles::has(DB::table('users')->where('user_id',30)->first(),'Event Organizer') && App\Support\EventRoles::has(DB::table('users')->where('user_id',31)->first(),'Tabulator') && Hash::check('student-password',DB::table('users')->where('user_id',31)->value('password_hash')),'existing employee and student get scoped roles without changing passwords');
+try{$accounts->assignExisting(reqStaff(['role'=>'Event Organizer','user_id'=>31]));okStaff(false,'student organizer denied');}catch(ValidationException $e){okStaff(true,'student organizer denied');}
+try{$accounts->assignExisting(reqStaff(['role'=>'Tabulator','user_id'=>31]));okStaff(false,'duplicate denied');}catch(ValidationException $e){okStaff(true,'duplicate role denied');}
+$session->flush(); $response=$login->loginRole(reqStaff(['username'=>'student1','password'=>'student-password']),'tabulator');okStaff(str_contains($response->getTargetUrl(),'/staff/sports'),'student tabulator signs in with existing account');
+$session->flush(); $session->put('admin_id',1); $registration->store(reqStaff(array_replace($payload,['username'=>'reject1'])),'organizer');$id=DB::table('competition_staff_requests')->where('username','reject1')->value('id');$accounts->review(reqStaff(['decision'=>'reject']),$id);
+okStaff(!DB::table('users')->where('username','reject1')->exists() && DB::table('competition_staff_requests')->where('id',$id)->value('password_hash')==='', 'rejection creates no account and clears hash');
+DB::table('users')->insert(['user_id'=>20,'username'=>'organizer1','full_name'=>'Event Organizer','password_hash'=>Hash::make('organizer-pass'),'status'=>'Active']);
+DB::table('access_roles')->where('role_id',4)->update(['is_active'=>1]);
+DB::table('user_access_roles')->insert(['user_id'=>20,'role_id'=>4,'module_code'=>'event']);
+$session->flush(); $login->loginRole(reqStaff(['username'=>'organizer1','password'=>'organizer-pass']),'organizer');
+$workspace=(new App\Http\Controllers\StaffWorkspaceController())->show(reqStaff([]));
+okStaff($workspace->getStatusCode()===200 && str_contains($workspace->getContent(),'Create event') && str_contains($workspace->getContent(),'Private Event Sentinel'),'organizer can access event management and unpublished events');
+okStaff(str_contains($workspace->headers->get('Cache-Control'),'no-store'),'organizer workspace is private');
+$guard = new App\Http\Middleware\Organizer();
+$organizerRequest = reqStaff(['event_name'=>'Organizer Test','event_category'=>'Pageant','status'=>'Upcoming']);
+$allowed = $guard->handle($organizerRequest, fn () => response('allowed'));
+okStaff($allowed->getContent()==='allowed','active organizer passes authorization');
+(new App\Http\Controllers\OrganizerEventController())->store($organizerRequest, new App\Http\Controllers\AdminController());
+$created = DB::table('competitions')->where('event_name','Organizer Test')->first();
+okStaff($created && $created->created_by == 20 && !$created->is_published,'organizer creates an unpublished event attributed to their account');
+$edit = reqStaff(['event_name'=>'Edited Event','event_category'=>'Pageant','status'=>'Ongoing']);
+(new App\Http\Controllers\OrganizerEventController())->update($edit, $created->event_id, new App\Http\Controllers\AdminController());
+okStaff(DB::table('competitions')->where('event_id',$created->event_id)->value('event_name')==='Edited Event','organizer can edit event');
+$session->put('staff_role','Judge');
+okStaff($guard->handle($organizerRequest, fn () => response('allowed'))->getStatusCode()===302,'non-organizer denied management');
+$session->put('staff_role','Event Organizer');
+Schema::drop('competitions');
+$workspace=(new App\Http\Controllers\StaffWorkspaceController())->show(reqStaff([]));
+okStaff(str_contains($workspace->getContent(),'Event information is unavailable') && !str_contains($workspace->getContent(),'No published events yet'),'database outage is distinct from empty event list');
+$session->flush(); $session->put('admin_id',1);
+DB::table('access_roles')->where('role_id',4)->update(['is_active'=>0]);$registration->store(reqStaff(array_replace($payload,['username'=>'pending1'])),'organizer');$id=DB::table('competition_staff_requests')->where('username','pending1')->value('id');
+try{$accounts->review(reqStaff(['decision'=>'approve']),$id);okStaff(false,'inactive role blocks approval');}catch(ValidationException $e){okStaff(DB::table('competition_staff_requests')->where('id',$id)->value('status')==='Pending' && !DB::table('users')->where('username','pending1')->exists(),'inactive role blocks approval without mutation');}
+try{$accounts->create(reqStaff(['full_name'=>'Admin','username'=>'bad','role'=>'Administrator','password'=>'temporary-pass','password_confirmation'=>'temporary-pass']));okStaff(false,'administrator role rejected');}catch(ValidationException $e){okStaff(true,'administrator role rejected');}
+$existingRoleCount=DB::table('user_access_roles')->count();
+try{$registration->store(reqStaff(array_replace($payload,['username'=>'judge1'])),'tabulator');okStaff(false,'existing username rejected');}catch(ValidationException $e){okStaff(DB::table('user_access_roles')->count()===$existingRoleCount,'existing username rejected without role assignment');}
+$registration->store(reqStaff(array_replace($payload,['username'=>'collision'])),'judge');$collision=DB::table('competition_staff_requests')->where('username','collision')->first();
+DB::table('users')->insert(['username'=>'collision','full_name'=>'Existing user','password_hash'=>Hash::make('different-password'),'status'=>'Active']);
+try{$accounts->review(reqStaff(['decision'=>'approve']),$collision->id);okStaff(false,'existing account collision denied');}catch(ValidationException $e){okStaff(DB::table('competition_staff_requests')->where('id',$collision->id)->value('status')==='Pending' && DB::table('user_access_roles')->count()===$existingRoleCount,'existing account collision denied without mutation');}
+$anon=Request::create('http://localhost/staff/accounts','POST',['full_name'=>'Bad'],[],[],['HTTP_ACCEPT'=>'application/json']); $response=$kernel->handle($anon);okStaff($response->getStatusCode()!==200 && !DB::table('users')->where('username','bad')->exists(),'unauthorized request cannot create staff');

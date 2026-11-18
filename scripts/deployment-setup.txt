@@ -1,0 +1,44 @@
+ADFC EVENT TABULATION - WINDOWS DEPLOYMENT
+
+This folder contains the Laravel application and its installed dependencies.
+It does not include a PHP runtime, database credentials, participant photos,
+sessions, logs, or a database dump.
+
+1. Install PHP 8.2 or later with the extensions required by composer.lock,
+   including PDO MySQL. Confirm PHP is available with: php -v
+2. Double-click Setup Server.bat. Enter the database server IPv4 address,
+   port, and database credentials supplied by your administrator. The window
+   creates .env and a unique APP_KEY if needed; it does not test the connection.
+   To modify existing credentials, leave those fields blank to keep them.
+   Keep .env private and preserve its APP_KEY on future updates.
+3. Set APP_URL in .env to the actual site address. Multiple servers sharing
+   sessions must be configured consistently. Use a dedicated least-privilege
+   database account where available.
+4. Ensure the web-server account can write to storage and bootstrap/cache.
+   Configure the web server's document root to this folder's public directory;
+   never expose the project root or .env. Configure URL rewriting so requests
+   not matching a public file are routed to public/index.php.
+5. For a local smoke test only, run: php artisan serve
+   Open http://localhost:8000. The built-in server is not a production server.
+
+Do not run the project's legacy migrations or import a SQL dump into the
+shared database. Obtain authorization and backups before database maintenance.
+The database server must allow connections from this device and its database
+user must have suitable permissions. Test with an authorized account.
+
+For the first event administrator, only with OneCampus authorization, run
+php artisan event-admin:setup-code on the application host, then open
+http://localhost:8000/first-admin-setup on that host and enter the private code.
+The database tables must already exist. The 30-minute code is single-use and
+the setup cannot be repeated once an event administrator has been initialized.
+
+Participant photo files live under storage/app/private/participant-photos.
+They are intentionally excluded. Restore them separately from a trusted,
+authorized backup or use a properly configured shared private storage volume.
+The current application uses local filesystem storage: multiple installations
+do not automatically share newly uploaded files. Do not expose this folder.
+
+Production use requires a security review, HTTPS, restricted access, backups,
+and server monitoring. External CDN scripts, styles and fonts need internet
+access. Event-scoped administrator assignments require OneCampus coordination;
+global administrators remain shared across OneCampus modules.

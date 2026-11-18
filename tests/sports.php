@@ -1,0 +1,198 @@
+<?php
+/** Run: php tests/sports.php. Uses only in-memory SQLite. */
+declare(strict_types=1);
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Hash;
+require dirname(__DIR__).'/vendor/autoload.php';
+$app = require dirname(__DIR__).'/bootstrap/app.php';
+$kernel = $app->make(Kernel::class); $kernel->bootstrap();
+config(['database.default'=>'sports_test', 'database.connections.sports_test'=>[
+ 'driver'=>'sqlite', 'database'=>':memory:', 'prefix'=>'', 'foreign_key_constraints'=>true,
+], 'session.driver'=>'array', 'app.debug'=>false]);
+DB::purge('sports_test');
+if (DB::connection()->getDriverName() !== 'sqlite' || DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Isolated SQLite required');
+Schema::create('users', function (Blueprint $t) { $t->increments('user_id'); $t->string('username'); $t->string('full_name')->default('Test Staff'); $t->string('password_hash'); $t->string('status'); });
+Schema::create('competition_staff_requests', function (Blueprint $t) { $t->increments('id'); $t->string('username')->unique(); $t->string('full_name'); $t->string('password_hash'); $t->string('requested_role'); $t->string('status'); $t->integer('reviewed_by')->nullable(); $t->timestamp('reviewed_at')->nullable(); $t->integer('user_id')->nullable(); $t->timestamps(); });
+Schema::create('access_roles', function (Blueprint $t) { $t->increments('role_id'); $t->string('role_name'); $t->boolean('is_active'); });
+Schema::create('user_access_roles', function (Blueprint $t) { $t->integer('user_id'); $t->integer('role_id'); $t->string('module_code'); });
+Schema::create('competitions', function (Blueprint $t) { $t->increments('event_id'); $t->string('event_name'); $t->string('event_category')->nullable(); $t->text('description')->nullable(); $t->date('event_date')->nullable(); $t->string('status'); $t->boolean('is_published')->default(false); });
+Schema::create('competition_participants', function (Blueprint $t) { $t->increments('participant_id'); $t->string('first_name'); $t->string('last_name'); });
+Schema::create('competition_teams', function (Blueprint $t) { $t->increments('team_id'); $t->string('team_name'); });
+Schema::create('competition_entries', function (Blueprint $t) { $t->increments('entry_id'); $t->integer('event_id'); $t->integer('participant_id')->nullable(); $t->integer('team_id')->nullable(); $t->string('entry_code'); $t->string('status'); });
+Schema::create('competition_tabulator_assignments', function (Blueprint $t) { $t->increments('id'); $t->integer('event_id'); $t->integer('user_id'); $t->string('record_uuid')->nullable(); });
+Schema::create('competition_results', function (Blueprint $t) { $t->increments('result_id'); $t->integer('entry_id'); $t->string('result_status'); $t->decimal('total_score')->nullable(); $t->integer('rank_position')->nullable(); });
+Schema::create('sports_matches', function (Blueprint $t) { $t->bigIncrements('match_id'); $t->integer('event_id'); $t->integer('entry_a_id'); $t->integer('entry_b_id'); $t->string('sport'); $t->string('sport_label')->nullable(); $t->integer('score_a')->nullable(); $t->integer('score_b')->nullable(); $t->string('period')->nullable(); $t->string('status')->default('scheduled'); $t->integer('version')->default(0); $t->timestamps(); });
+DB::table('users')->insert([
+ ['user_id'=>1,'username'=>'admin','password_hash'=>Hash::make('test-password'),'status'=>'Active'],
+ ['user_id'=>2,'username'=>'tab','password_hash'=>Hash::make('test-password'),'status'=>'Active'],
+ ['user_id'=>3,'username'=>'inactive','password_hash'=>Hash::make('test-password'),'status'=>'Inactive'],
+ ['user_id'=>4,'username'=>'eventadmin','password_hash'=>Hash::make('test-password'),'status'=>'Active'],
+ ['user_id'=>5,'username'=>'othermodule','password_hash'=>Hash::make('test-password'),'status'=>'Active'],
+]);
+DB::table('access_roles')->insert([['role_id'=>1, 'role_name'=>'Event Tabulation Administrator', 'is_active'=>1], ['role_id'=>2, 'role_name'=>'Event Tabulation Tabulator', 'is_active'=>1]]);
+DB::table('user_access_roles')->insert([['user_id'=>1, 'role_id'=>1, 'module_code'=>'event'], ['user_id'=>2, 'role_id'=>2, 'module_code'=>'event'], ['user_id'=>4, 'role_id'=>1, 'module_code'=>'event'], ['user_id'=>5, 'role_id'=>1, 'module_code'=>'other']]);
+DB::table('competitions')->insert([
+ ['event_id'=>1,'event_name'=>'PublicSportsSentinel','status'=>'Upcoming','is_published'=>1],
+ ['event_id'=>2,'event_name'=>'PrivateSportsSentinel','status'=>'Upcoming','is_published'=>0],
+]);
+DB::table('competition_entries')->insert([
+ ['entry_id'=>1,'event_id'=>1,'entry_code'=>'PUBLIC-A','status'=>'Registered'],
+ ['entry_id'=>2,'event_id'=>1,'entry_code'=>'PUBLIC-B','status'=>'Registered'],
+ ['entry_id'=>3,'event_id'=>2,'entry_code'=>'PRIVATE-A','status'=>'Registered'],
+ ['entry_id'=>4,'event_id'=>2,'entry_code'=>'PRIVATE-B','status'=>'Registered'],
+ ['entry_id'=>5,'event_id'=>1,'entry_code'=>'WITHDRAWN','status'=>'Withdrawn'],
+]);
+DB::table('competition_tabulator_assignments')->insert(['event_id'=>1,'user_id'=>2,'record_uuid'=>'test-assignment']);
+$checks=0; $failures=0;
+function check(bool $ok, string $label): void { global $checks,$failures; ++$checks; if (!$ok) ++$failures; echo ($ok?'PASS ':'FAIL ').$label.PHP_EOL; }
+// Browser cookie jars traverse the real web middleware, including CSRF.
+function http(string $method, string $uri, array $data, array &$cookies): \Symfony\Component\HttpFoundation\Response {
+ global $kernel;
+ // Laravel normally constructs a fresh store per request; the in-process kernel is reused.
+ app('session')->driver()->flush();
+ $r=Request::create($uri,$method,$data,$cookies,[],['HTTP_ACCEPT'=>'application/json']);
+ $response=$kernel->handle($r); $kernel->terminate($r,$response);
+ foreach ($response->headers->getCookies() as $cookie) $cookies[$cookie->getName()]=$cookie->getValue();
+ return $response;
+}
+function login(string $user): array {
+ $cookies=[]; $page=http('GET','/login',[],$cookies);
+ if (!preg_match('/name="_token" value="([^"]+)"/', $page->getContent(), $m)) throw new RuntimeException('Login CSRF token not found');
+ $response=http('POST','/login',['_token'=>$m[1], 'username'=>$user,'password'=>'test-password'],$cookies);
+ check($response->getStatusCode()===302, "$user login redirects");
+ return $cookies;
+}
+function token(array &$cookies): string {
+ $page=http('GET','/staff/sports',[],$cookies);
+ if (!preg_match('/name="_token" value="([^"]+)"/', $page->getContent(), $m)) throw new RuntimeException('Sports CSRF token not found: '.$page->getStatusCode());
+ return $m[1];
+}
+function snapshot(): string { return json_encode(DB::table('sports_matches')->orderBy('match_id')->get()->all(), JSON_THROW_ON_ERROR); }
+$payload=['event_id'=>1,'entry_a_id'=>1,'entry_b_id'=>2,'sport'=>'basketball','score_a'=>12,'score_b'=>8,'period'=>'Q1','status'=>'ongoing'];
+$anon=[]; $before=snapshot();
+$r=http('POST','/staff/sports',$payload,$anon);
+check(in_array($r->getStatusCode(),[302,401,403,419],true) && snapshot()===$before, 'anonymous create denied without mutation');
+$admin=login('admin'); $adminToken=token($admin);
+$tab=login('tab'); $tabToken=token($tab);
+$adminPage = http('GET','/staff/sports',[],$admin);
+check($adminPage->getStatusCode()===200 && str_contains($adminPage->getContent(), 'id="workspace-sidebar"') && (bool)preg_match('~class="nav-link active" href="[^"]*/staff/sports"\s+aria-current="page"~', $adminPage->getContent()), 'administrator sports page keeps sidebar and active link');
+$tabPage = http('GET','/staff/sports',[],$tab);
+check($tabPage->getStatusCode()===200 && !str_contains($tabPage->getContent(), 'id="workspace-sidebar"') && !str_contains($tabPage->getContent(), 'Tabulator assignments'), 'tabulator does not receive administrator navigation');
+$eventAdmin = login('eventadmin');
+$eventSports = http('GET','/staff/sports',[],$eventAdmin);
+check($eventSports->getStatusCode()===200 && str_contains($eventSports->getContent(), 'id="workspace-sidebar"'), 'event-scoped administrator accesses sports workspace');
+check(http('GET','/staff/assignments',[],$eventAdmin)->getStatusCode()===200, 'event-scoped administrator accesses assignments');
+$eventToken = token($eventAdmin);
+$elevate = http('POST','/staff/accounts',['_token'=>$eventToken,'full_name'=>'Unauthorized','username'=>'no-global-admin','password'=>'test-password','password_confirmation'=>'test-password'],$eventAdmin);
+check($elevate->getStatusCode()===422 && !DB::table('users')->where('username','no-global-admin')->exists(), 'event administrator cannot create global administrator');
+$otherAccount = http('POST','/staff/accounts',['_token'=>$eventToken,'full_name'=>'Unauthorized','username'=>'no-staff','password'=>'test-password','password_confirmation'=>'test-password'],$eventAdmin);
+check(in_array($otherAccount->getStatusCode(),[302,422],true), 'staff creation is handled without exposing administrator role');
+$review = http('POST','/staff/accounts/1/review',['_token'=>$eventToken,'decision'=>'approve'],$eventAdmin);
+check(in_array($review->getStatusCode(),[404,422],true), 'missing application cannot be approved');
+$judge = http('POST','/admin/judges',['_token'=>$eventToken,'full_name'=>'Unauthorized','username'=>'no-judge','password'=>'test-password','password_confirmation'=>'test-password'],$eventAdmin);
+check($judge->getStatusCode()===302 && !DB::table('users')->where('username','no-judge')->exists(), 'legacy judge creation redirects to staff accounts');
+DB::table('access_roles')->where('role_id',1)->update(['is_active'=>0]);
+check(http('GET','/staff/sports',[],$eventAdmin)->getStatusCode()!==200, 'revoked event role blocks existing session');
+DB::table('access_roles')->where('role_id',1)->update(['is_active'=>1]);
+$other = login('othermodule');
+check(http('GET','/staff/sports',[],$other)->getStatusCode()!==200, 'role in another module does not grant event access');
+$assignmentsPage = http('GET','/staff/assignments',[],$admin);
+check($assignmentsPage->getStatusCode()===200 && str_contains($assignmentsPage->getContent(), 'id="workspace-sidebar"') && (bool)preg_match('~class="nav-link active" href="[^"]*/staff/assignments"\s+aria-current="page"~', $assignmentsPage->getContent()), 'administrator assignments page keeps sidebar and active link');
+check(http('GET','/staff/assignments',[],$tab)->getStatusCode()!==200, 'tabulator cannot access administrator assignments');
+$inactive=login('inactive');
+check(http('GET','/staff/sports',[],$inactive)->getStatusCode()!==200, 'inactive user cannot access sports');
+$r=http('POST','/staff/sports',$payload,$admin);
+check($r->getStatusCode()===419 && snapshot()===$before, 'authenticated create requires CSRF token');
+$r=http('POST','/staff/sports',$payload+['_token'=>$tabToken],$tab);
+check($r->getStatusCode()===302 && DB::table('sports_matches')->count()===1, 'assigned tabulator creates match');
+$match=DB::table('sports_matches')->first();
+check($match && (int)$match->version===0, 'created match starts at version zero');
+$before=snapshot();
+$private=array_replace($payload,['event_id'=>2,'entry_a_id'=>3,'entry_b_id'=>4]);
+$r=http('POST','/staff/sports',$private+['_token'=>$tabToken],$tab);
+check($r->getStatusCode()===403 && snapshot()===$before, 'unassigned event create forbidden without mutation');
+foreach ([
+ 'duplicate entries'=>['entry_b_id'=>1], 'cross-event entry'=>['entry_b_id'=>3],
+ 'unregistered entry'=>['entry_b_id'=>5], 'negative score'=>['score_a'=>-1],
+ 'oversized score'=>['score_a'=>'4294967296'], 'invalid status'=>['status'=>'published'], 'completed on creation'=>['status'=>'completed'],
+ 'invalid sport'=>['sport'=>'football'], 'other requires label'=>['sport'=>'other'],
+ 'client create version'=>['version'=>1],
+] as $label=>$changes) {
+ $r=http('POST','/staff/sports',array_replace($payload,$changes,['_token'=>$tabToken]),$tab);
+ check($r->getStatusCode()===422 && snapshot()===$before, "$label rejected without mutation");
+}
+$r=http('PUT','/staff/sports/1',array_replace($payload,['score_a'=>20,'version'=>0,'_token'=>$tabToken]),$tab);
+check($r->getStatusCode()===302 && (int)DB::table('sports_matches')->first()->version===1 && (int)DB::table('sports_matches')->first()->score_a===20, 'authorized update increments version');
+$before=snapshot();
+$r=http('PUT','/staff/sports/1',array_replace($payload,['score_a'=>99,'version'=>0,'_token'=>$tabToken]),$tab);
+check($r->getStatusCode()===422 && snapshot()===$before, 'stale update rejected without mutation');
+$r=http('PUT','/staff/sports/1',array_replace($private,['version'=>1,'_token'=>$adminToken]),$admin);
+check($r->getStatusCode()===422 && snapshot()===$before, 'match cannot be moved to another event');
+$r=http('POST','/staff/sports',$private+['_token'=>$adminToken],$admin);
+check($r->getStatusCode()===302 && DB::table('sports_matches')->count()===2, 'administrator can create private event match');
+$before=snapshot();
+$r=http('PUT','/staff/sports/2',array_replace($private,['version'=>0,'score_a'=>99,'_token'=>$tabToken]),$tab);
+check($r->getStatusCode()===403 && snapshot()===$before, 'unassigned match update forbidden without mutation');
+$listing=http('GET','/staff/sports',[],$tab)->getContent();
+check(str_contains($listing,'PublicSportsSentinel') && !str_contains($listing,'PrivateSportsSentinel') && !str_contains($listing,'PRIVATE-A'), 'tabulator listing excludes unassigned event and entries');
+check(str_contains($listing, '>Pageants</a>') && str_contains($listing, '>Volleyball</a>') && str_contains($listing, '>Other sports</a>'), 'tabulator sidebar separates pageants and sports');
+$volleyball = http('GET','/staff/sports?sport=volleyball',[],$tab)->getContent();
+check(!str_contains($volleyball, 'data-game-display') && str_contains($volleyball, 'The match list is filtered'), 'volleyball navigation filters basketball matches');
+DB::table('competitions')->insert([
+ ['event_id'=>3,'event_name'=>'AssignedPageantSentinel','event_category'=>' Pageant ','status'=>'Upcoming','is_published'=>0],
+ ['event_id'=>4,'event_name'=>'UnassignedPageantSentinel','event_category'=>'Pageant','status'=>'Upcoming','is_published'=>0],
+]);
+DB::table('competition_tabulator_assignments')->insert(['event_id'=>3,'user_id'=>2,'record_uuid'=>'pageant-assignment']);
+DB::table('competition_entries')->insert(['entry_id'=>10,'event_id'=>3,'participant_id'=>null,'team_id'=>null,'entry_code'=>'PAGEANT-1','status'=>'Registered']);
+DB::table('competition_results')->insert(['entry_id'=>10,'result_status'=>'Provisional','total_score'=>91,'rank_position'=>1]);
+$pageants = http('GET','/staff/pageants',[],$tab);
+check($pageants->getStatusCode()===200 && str_contains($pageants->getContent(),'AssignedPageantSentinel') && !str_contains($pageants->getContent(),'UnassignedPageantSentinel') && str_contains($pageants->getContent(),'Provisional result') && str_contains($pageants->getContent(),'read-only'), 'pageant workspace limits data to assigned events and labels provisional results');
+check(http('GET','/staff/pageants',[],$anon)->getStatusCode()!==200 && http('GET','/staff/pageants',[],$admin)->getStatusCode()===403, 'pageant workspace restricted to tabulators');
+preg_match('~<form[^>]*data-sports-create.*?</form>~s', $listing, $createForm);
+check(isset($createForm[0]) && !str_contains($createForm[0], 'name="period"') && !str_contains($createForm[0], 'name="score_a"') && !str_contains($createForm[0], 'name="score_b"'), 'match creation does not request scores or period');
+check(isset($createForm[0]) && !str_contains($createForm[0], 'value="completed"'), 'completed status unavailable when creating match');
+check(str_contains($listing, 'data-game-display') && str_contains($listing, 'data-shot-display') && str_contains($listing, 'not saved or shared'), 'scoreboard exposes clearly local clock controls');
+preg_match('~<div class="saved-scoreboard".*?</div>\s*</div>\s*</div>~s', $listing, $savedBoard);
+check(str_contains($listing, 'value="20"') && str_contains($listing, 'value="8"') && str_contains($listing, 'Q1 (previously saved)'), 'scoreboard displays persisted scores and period');
+check(str_contains($listing, 'main-score-input') && str_contains($listing, 'value="OT"') && str_contains($listing, 'value="All quarters"') && !str_contains($listing, 'Update match #'), 'scoreboard provides direct score inputs and period selection');
+// Status changes after creation must be diagnosed without changing stored scores or results.
+foreach (['Withdrawn', 'Disqualified'] as $status) {
+ DB::table('competition_entries')->where('entry_id', 1)->update(['status'=>$status]);
+ $before=snapshot();
+ $listing=http('GET','/staff/sports',[],$tab)->getContent();
+ preg_match('~<article class="panel match-card">.*?</article>~s', $listing, $card);
+ preg_match('~<select name="entry_a_id".*?</select>~s', $listing, $select);
+ check(isset($card[0]) && str_contains($card[0], 'PUBLIC-A') && str_contains($card[0], $status) && (bool) preg_match('~name="score_a"[^>]*disabled~', $card[0]), "$status match shows label and disabled update");
+ check(isset($select[0]) && !str_contains($select[0], 'PUBLIC-A') && str_contains($select[0], 'PUBLIC-B'), "$status entry excluded from create select");
+ $r=http('PUT','/staff/sports/1',array_replace($payload,['score_a'=>99,'version'=>1,'_token'=>$tabToken]),$tab);
+ check($r->getStatusCode()===422 && snapshot()===$before, "$status update rejected without mutation");
+}
+DB::table('competition_entries')->where('entry_id', 1)->update(['status'=>'Registered']);
+$listing=http('GET','/staff/sports',[],$tab)->getContent();
+preg_match('~<article class="panel match-card">.*?</article>~s', $listing, $card);
+check(isset($card[0]) && !(bool) preg_match('~name="score_a"[^>]*disabled~', $card[0]) && !str_contains($card[0], 'Match updates are unavailable'), 'restored registration enables update');
+$r=http('PUT','/staff/sports/1',array_replace($payload,['score_a'=>31,'score_b'=>24,'status'=>'completed','version'=>1,'_token'=>$tabToken]),$tab);
+check($r->getStatusCode()===302 && DB::table('sports_matches')->where('match_id',1)->value('status')==='completed' && (int) DB::table('sports_matches')->where('match_id',1)->value('score_a')===31, 'completion saves final scores');
+$listing=http('GET','/staff/sports',[],$tab)->getContent();
+preg_match('~<article class="panel match-card">.*?</article>~s', $listing, $card);
+check(isset($card[0]) && str_contains($card[0], 'Match completed') && !str_contains($card[0], 'class="match-update"') && str_contains($card[0], '>31</b>'), 'completed match shows saved scoreboard without edit form');
+$before=snapshot();
+foreach ([$tab, $admin] as $session) {
+ $token = $session === $tab ? $tabToken : $adminToken;
+ $r=http('PUT','/staff/sports/1',array_replace($payload,['score_a'=>99,'status'=>'ongoing','version'=>2,'_token'=>$token]),$session);
+ check($r->getStatusCode()===422 && snapshot()===$before, 'completed match rejects updates without mutation');
+}
+$r=http('PUT','/staff/sports/1',array_replace($payload,['version'=>1,'_token'=>$tabToken]),$tab);
+check($r->getStatusCode()===422 && snapshot()===$before, 'stale request cannot reopen completed match');
+$home=http('GET','/',[],$anon); $detail=http('GET','/events/1',[],$anon);
+check($home->getStatusCode()===200 && str_contains($home->getContent(),'PUBLIC-A') && !str_contains($home->getContent(),'PRIVATE-A'), 'public home shows published match but not private match');
+check($detail->getStatusCode()===200 && str_contains($detail->getContent(),'PUBLIC-A') && !str_contains($detail->getContent(),'PRIVATE-A'), 'event detail scopes sports matches');
+check(http('GET','/events/2',[],$anon)->getStatusCode()===404, 'private event detail inaccessible');
+DB::table('competitions')->where('event_id',1)->update(['is_published'=>0]);
+check(!str_contains(http('GET','/',[],$anon)->getContent(),'PUBLIC-A'), 'withdrawal removes match from public home');
+echo "\n$checks checks, $failures failures\n";
+exit($failures ? 1 : 0);

@@ -1,0 +1,25 @@
+<x-demo-layout :role="$role" :section="$section" :labels="$labels" :navigation="$navigation">
+@if($section === 'profile')
+    <x-card title="Profile" subtitle="Preview account details"><div class="profile-summary"><span class="person-avatar large">{{ strtoupper(substr($labels[$role],0,1)) }}</span><div><strong>{{ $labels[$role] }} User</strong><p>{{ $labels[$role] }} · ADFC preview workspace</p></div></div><div class="notice">Profile management is not connected in this preview.</div></x-card>
+@elseif($section === 'dashboard')
+    @include('demo.dashboard')
+@elseif($role === 'judge' && $section === 'scoring')
+    @include('demo.scoring')
+@elseif($role === 'tabulator' && $section === 'match')
+    @include('demo.competition-examples')
+@elseif($role === 'viewer' && $section === 'sports')
+    @include('demo.viewer-sports')
+@elseif(in_array($section,['events']))
+    @include('demo.events')
+@elseif($role === 'organizer' && in_array($section,['participants','teams','judges','criteria','progress']))
+    @include('demo.organizer')
+@elseif($role === 'judge' && in_array($section,['submitted','history']))
+    @include('demo.judge-history')
+@elseif($role === 'tabulator' && in_array($section,['monitoring','summary']))
+    @include('demo.tabulation')
+@elseif(in_array($section,['rankings','results']))
+    @include('demo.rankings')
+@elseif(in_array($section,['points','teams']))
+    @include('demo.standings')
+@endif
+</x-demo-layout>

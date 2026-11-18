@@ -1,0 +1,2 @@
+@props(['title' => '', 'subtitle' => ''])
+<section {{ $attributes->merge(['class' => 'card']) }}>@if($title)<div class="card-heading"><div><h2>{{ $title }}</h2>@if($subtitle)<p>{{ $subtitle }}</p>@endif</div>{{ $action ?? '' }}</div>@endif{{ $slot }}</section>

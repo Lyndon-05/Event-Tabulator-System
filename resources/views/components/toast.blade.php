@@ -1,0 +1,1 @@
+<div x-cloak x-show="toast" x-transition class="toast shared-toast" role="status" aria-live="polite"><span x-text="toast"></span><button type="button" @click="toast = ''" aria-label="Dismiss notification">×</button></div>

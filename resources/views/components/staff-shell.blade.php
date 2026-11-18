@@ -1,0 +1,28 @@
+@props(['user', 'title', 'active' => 'workspace'])
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ $title }} | ADFC Event Tabulation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ asset('staff-workspace.css') }}?v={{ filemtime(public_path('staff-workspace.css')) }}">
+<link rel="stylesheet" href="{{ asset('form-spacing.css') }}?v={{ filemtime(public_path('form-spacing.css')) }}">
+@if($active === 'sports')<link rel="stylesheet" href="{{ asset('sports-scoreboard.css') }}?v={{ filemtime(public_path('sports-scoreboard.css')) }}">@endif
+<link rel="stylesheet" href="{{ asset('confirm-actions.css') }}?v={{ filemtime(public_path('confirm-actions.css')) }}"><script defer src="{{ asset('confirm-actions.js') }}?v={{ filemtime(public_path('confirm-actions.js')) }}"></script>
+</head><body class="staff-app"><a class="staff-skip" href="#main-content">Skip to main content</a>
+<header class="staff-header"><div class="staff-header-inner">
+<a class="staff-brand" href="{{ route('home') }}" aria-label="ADFC Event Tabulation home"><img src="{{ asset('images/adfc-logo.jpg') }}" alt=""><span><strong>ADFC</strong><small>EVENT TABULATION</small></span></a>
+<div class="staff-account"><span class="staff-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->full_name, 0, 1)) }}</span><span><strong>{{ $user->full_name }}</strong><small>{{ $user->role }}</small></span></div>
+<form method="POST" action="{{ route('logout') }}" data-confirm-message="Are you sure you want to sign out?">@csrf<button class="staff-signout" type="submit">Sign out</button></form>
+</div></header>
+<div class="staff-layout"><nav class="staff-nav" aria-label="Workspace navigation">
+    <span class="staff-nav-label">YOUR WORKSPACE</span>
+    @if($user->role === 'Tabulator')
+    <a class="staff-nav-link {{ $active === 'pageants' ? 'active' : '' }}" href="{{ route('tabulator.pageants') }}" @if($active === 'pageants') aria-current="page" @endif>Pageants</a>
+    <span class="staff-nav-label">SPORTS</span>
+    <a class="staff-nav-link {{ $active === 'sports' && !request('sport') ? 'active' : '' }}" href="{{ route('sports.index') }}" @if($active === 'sports' && !request('sport')) aria-current="page" @endif>All sports</a>
+    @foreach(['basketball' => 'Basketball', 'volleyball' => 'Volleyball', 'other' => 'Other sports'] as $sportValue => $sportLabel)
+    <a class="staff-nav-link {{ $active === 'sports' && request('sport') === $sportValue ? 'active' : '' }}" href="{{ route('sports.index', ['sport' => $sportValue]) }}" @if($active === 'sports' && request('sport') === $sportValue) aria-current="page" @endif>{{ $sportLabel }}</a>
+    @endforeach
+    @else<a class="staff-nav-link {{ $active === 'workspace' ? 'active' : '' }}" href="{{ route('staff.workspace') }}" @if($active === 'workspace') aria-current="page" @endif>Overview</a>@endif
+    <a class="staff-nav-link {{ $active === 'events' ? 'active' : '' }}" href="{{ route('staff.events.index') }}" @if($active === 'events') aria-current="page" @endif>Published events</a>
+</nav><main id="main-content" class="staff-main" tabindex="-1">{{ $slot }}<footer class="staff-footer">© {{ date('Y') }} Asian Development Foundation College</footer></main></div>
+</body></html>

@@ -1,0 +1,55 @@
+/* Public event detail additions, scoped to this page. */
+.event-detail .public-participant [hidden]{display:none!important}
+.event-detail .public-participant h3{margin:0;color:#2521a9;overflow-wrap:anywhere}
+.event-detail .category-detail {
+    border-left: 4px solid #332eb1;
+    overflow-wrap: anywhere;
+}
+
+.event-detail .category-detail__eyebrow {
+    color: #332eb1;
+    font-size: .75rem;
+    font-weight: 700;
+    letter-spacing: .08em;
+    margin: 0 0 .5rem;
+    text-transform: uppercase;
+}
+
+.event-detail .category-detail h2 {
+    margin-top: 0;
+}
+
+.event-detail .category-detail__note {
+    background: #eef4f8;
+    border-radius: .5rem;
+    color: #2521a9;
+    padding: .75rem 1rem;
+}
+
+.event-detail .category-detail a {
+    color: #332eb1;
+    display: inline-block;
+    font-weight: 700;
+    padding: .35rem 0;
+    text-decoration: underline;
+}
+
+.event-detail a:focus-visible,
+.site-header a:focus-visible,
+.site-footer a:focus-visible {
+    outline: 3px solid #332eb1;
+    outline-offset: 3px;
+}
+
+.event-detail .scoreboard-card,
+.event-detail .result-item,
+.event-detail .event-meta dd {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+    .event-detail .category-detail__note {
+        padding: .75rem;
+    }
+}

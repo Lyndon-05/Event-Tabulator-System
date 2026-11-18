@@ -1,0 +1,5 @@
+<section class="results-guide" aria-labelledby="results-guide-title">
+    <div class="results-guide-heading"><div><span class="sports-kicker">FICTIONAL RESULTS GUIDE</span><h2 id="results-guide-title">Understand these results</h2><p>This role preview uses examples only. It does not show actual school results.</p></div><span class="results-example-badge">Example data</span></div>
+    <div class="results-guide-grid"><div><strong>Match score</strong><p>Points earned within one match. These do not automatically become team awards.</p></div><div><strong>Competition points</strong><p>Points awarded for a placement according to that event’s rules.</p></div><div><strong>Overall team points</strong><p>Eligible team awards combined across events. This preview does not calculate those totals.</p></div></div>
+    <p class="results-guide-note">The Talent Showcase example groups its sample individual placement points by college. It is not the administrator’s overall team standings, which include direct team awards from finalized results.</p>
+</section>

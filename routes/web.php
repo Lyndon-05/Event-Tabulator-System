@@ -1,0 +1,72 @@
+<?php
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\LoginController;
+use App\Http\Controllers\PublicEventController;
+use App\Http\Controllers\EventPublicationController;
+use App\Http\Middleware\Administrator;
+use App\Http\Middleware\SportsStaff;
+use App\Http\Controllers\SportsMatchController;
+use App\Http\Controllers\TabulatorAssignmentController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', [PublicEventController::class, 'index'])->name('home');
+Route::get('/first-admin-setup', [\App\Http\Controllers\FirstAdminSetupController::class, 'show'])->name('first-admin.setup');
+Route::post('/first-admin-setup', [\App\Http\Controllers\FirstAdminSetupController::class, 'store'])->middleware('throttle:5,1')->name('first-admin.store');
+Route::get('/connection-setup', [\App\Http\Controllers\ConnectionSetupController::class, 'show'])->name('connection.setup');
+Route::post('/connection-setup', [\App\Http\Controllers\ConnectionSetupController::class, 'test'])->middleware('throttle:6,1')->name('connection.test');
+Route::get('/participants/event', [PublicEventController::class, 'chooseParticipants'])->name('public.participants.choose');
+Route::get('/events/{id}', [PublicEventController::class, 'show'])->whereNumber('id')->name('public.events.show');
+Route::get('/events/{event}/participants/{participant}/photo', [\App\Http\Controllers\PublicParticipantController::class, 'photo'])->whereNumber('event')->whereNumber('participant')->name('public.participant-photo');
+Route::get('/login', [LoginController::class, 'show'])->name('login');
+Route::get('/login/{role}', [LoginController::class, 'showRole'])->whereIn('role', ['organizer','judge','tabulator'])->name('staff.login');
+Route::post('/login/{role}', [LoginController::class, 'loginRole'])->whereIn('role', ['organizer','judge','tabulator'])->middleware('throttle:10,1')->name('staff.login.submit');
+Route::get('/register/{role}', [\App\Http\Controllers\StaffRegistrationController::class, 'show'])->whereIn('role', ['organizer','judge','tabulator'])->name('staff.register');
+Route::post('/register/{role}', [\App\Http\Controllers\StaffRegistrationController::class, 'store'])->whereIn('role', ['organizer','judge','tabulator'])->middleware('throttle:5,1')->name('staff.register.submit');
+Route::get('/staff/change-password', [\App\Http\Controllers\TemporaryPasswordController::class, 'show'])->name('staff.password');
+Route::post('/staff/change-password', [\App\Http\Controllers\TemporaryPasswordController::class, 'update'])->middleware('throttle:10,1')->name('staff.password.update');
+Route::get('/staff/workspace', [\App\Http\Controllers\StaffWorkspaceController::class, 'show'])->name('staff.workspace');
+Route::get('/staff/published-events', [\App\Http\Controllers\StaffPublishedEventController::class, 'index'])->name('staff.events.index');
+Route::get('/staff/published-events/{id}', [\App\Http\Controllers\StaffPublishedEventController::class, 'show'])->whereNumber('id')->name('staff.events.show');
+Route::post('/login', [LoginController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
+Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
+Route::middleware(\App\Http\Middleware\PageantManager::class)->group(function () {
+    Route::get('/pageant-management/rounds', [\App\Http\Controllers\PageantRoundController::class, 'index'])->name('pageant.rounds.index');
+    Route::post('/pageant-management/events/{event}/rounds', [\App\Http\Controllers\PageantRoundController::class, 'store'])->whereNumber('event')->name('pageant.rounds.store');
+    Route::get('/pageant-management/pairs', [\App\Http\Controllers\PageantPairController::class, 'index'])->name('pageant.pairs.index');
+    Route::post('/pageant-management/judges/{assignment}/pair', [\App\Http\Controllers\PageantPairController::class, 'store'])->whereNumber('assignment')->name('pageant.pairs.store');
+    Route::post('/pageant-management/pairs/{pair}/activate', [\App\Http\Controllers\PageantPairController::class, 'activate'])->whereNumber('pair')->name('pageant.pairs.activate');
+});
+Route::middleware(\App\Http\Middleware\Organizer::class)->group(function () {
+    Route::post('/staff/pageants/{event}/candidates', [\App\Http\Controllers\PageantCandidateController::class, 'store'])->whereNumber('event')->name('organizer.pageants.candidates.store');
+    Route::post('/staff/events', [\App\Http\Controllers\OrganizerEventController::class, 'store'])->name('organizer.events.store');
+    Route::put('/staff/events/{id}', [\App\Http\Controllers\OrganizerEventController::class, 'update'])->whereNumber('id')->name('organizer.events.update');
+});
+Route::middleware(SportsStaff::class)->group(function () {
+    Route::post('/staff/pageants/rounds/{round}/scores', [\App\Http\Controllers\PageantScoreController::class, 'store'])->whereNumber('round')->name('pageant.scores.store');
+    Route::get('/staff/pageants', [\App\Http\Controllers\TabulatorPageantController::class, 'index'])->name('tabulator.pageants');
+    Route::get('/staff/sports', [SportsMatchController::class, 'index'])->name('sports.index');
+    Route::post('/staff/sports', [SportsMatchController::class, 'store'])->name('sports.store');
+    Route::put('/staff/sports/{match}', [SportsMatchController::class, 'update'])->whereNumber('match')->name('sports.update');
+});
+Route::middleware(Administrator::class)->group(function () {
+    Route::get('/admin/participants/{participant}/photo', [\App\Http\Controllers\ParticipantPhotoController::class, 'show'])->whereNumber('participant')->name('admin.participant-photo.show');
+    Route::post('/admin/participants/{participant}/photo', [\App\Http\Controllers\ParticipantPhotoController::class, 'store'])->whereNumber('participant')->name('admin.participant-photo.store');
+    Route::delete('/admin/participants/{participant}/photo', [\App\Http\Controllers\ParticipantPhotoController::class, 'destroy'])->whereNumber('participant')->name('admin.participant-photo.destroy');
+    Route::post('/admin/participants/{participant}/photo/visibility', [\App\Http\Controllers\ParticipantPhotoController::class, 'visibility'])->whereNumber('participant')->name('admin.participant-photo.visibility');
+    Route::get('/staff/accounts', [\App\Http\Controllers\StaffApplicationsController::class, 'index'])->name('staff.accounts');
+    Route::post('/staff/accounts', [\App\Http\Controllers\StaffApplicationsController::class, 'create'])->name('staff.accounts.create');
+    Route::post('/staff/accounts/assign', [\App\Http\Controllers\StaffApplicationsController::class, 'assignExisting'])->name('staff.accounts.assign');
+    Route::post('/staff/accounts/{id}/review', [\App\Http\Controllers\StaffApplicationsController::class, 'review'])->whereNumber('id')->name('staff.accounts.review');
+    Route::get('/staff/assignments', [TabulatorAssignmentController::class, 'index'])->name('assignments.index');
+    Route::post('/staff/assignments', [TabulatorAssignmentController::class, 'store'])->name('assignments.store');
+    Route::delete('/staff/assignments/{assignment}', [TabulatorAssignmentController::class, 'destroy'])->name('assignments.destroy');
+    Route::post('/admin/events/{id}/publish', [EventPublicationController::class, 'publish'])->whereNumber('id')->name('admin.events.publish');
+    Route::post('/admin/events/{id}/withdraw', [EventPublicationController::class, 'withdraw'])->whereNumber('id')->name('admin.events.withdraw');
+    Route::post('/admin/point-rules', [\App\Http\Controllers\PointRuleController::class, 'store'])->name('admin.point-rules.store');
+    Route::post('/admin/results', [\App\Http\Controllers\ManualResultController::class, 'store'])->name('admin.results.store');
+    Route::post('/admin/results/{id}/finalize', [\App\Http\Controllers\ManualResultController::class, 'finalize'])->whereNumber('id')->name('admin.results.finalize');
+    Route::post('/admin/results/{id}/award', [\App\Http\Controllers\ManualResultController::class, 'award'])->whereNumber('id')->name('admin.results.award');
+    Route::get('/{page}', [AdminController::class, 'index'])->where('page', 'dashboard|events|participants|judges|criteria|scores|rankings|points|teams')->name('page');
+    Route::post('/admin/{resource}', [AdminController::class, 'store'])->where('resource', 'events|participants|judges|criteria|assignments|teams|members|entries|team-entries')->name('admin.store');
+    Route::put('/admin/{resource}/{id}', [AdminController::class, 'update'])->where('resource', 'events|participants|criteria')->whereNumber('id')->name('admin.update');
+});

@@ -1,0 +1,7 @@
+<section class="cookie-notice" data-cookie-notice hidden aria-labelledby="cookie-notice-title" aria-describedby="cookie-notice-description">
+    <svg class="cookie-illustration" aria-hidden="true" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="#e8a54f" stroke="#142d4e" stroke-width="3"/><path d="M82 24a43 43 0 0 1-58 58 46 46 0 0 0 58-58Z" fill="#c77c31"/><g fill="#7d411e"><circle cx="56" cy="22" r="6"/><circle cx="29" cy="31" r="6"/><circle cx="47" cy="50" r="6"/><circle cx="74" cy="45" r="6"/><circle cx="25" cy="64" r="6"/><circle cx="57" cy="78" r="6"/></g><g fill="#c77c31"><circle cx="15" cy="44" r="3"/><circle cx="69" cy="64" r="4"/><circle cx="36" cy="77" r="3"/></g></svg>
+    <h2 id="cookie-notice-title">This website uses cookies</h2>
+    <p id="cookie-notice-description">This site uses necessary cookies to keep you signed in and help protect your account. You can choose whether to allow optional cookies. There are no optional cookies in use right now.</p>
+    <div class="cookie-actions"><button type="button" data-cookie-choice="accepted">Accept optional</button><button type="button" data-cookie-choice="rejected">Reject optional</button></div>
+    <p class="cookie-error" data-cookie-error role="status" hidden>We couldn't remember your choice on this device. Please check your browser settings and try again.</p>
+</section>

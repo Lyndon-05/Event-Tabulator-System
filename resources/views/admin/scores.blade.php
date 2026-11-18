@@ -1,0 +1,11 @@
+<x-layout title="Score Monitoring" subtitle="Review scores for your competitions.">
+    <div class="notice criteria-guidance"><i data-lucide="info" aria-hidden="true"></i><div><strong>Scores for viewing only</strong><p>You can view these scores, but entering or submitting scores is not available yet.</p></div></div>
+    <x-card title="Recorded scores" subtitle="Individual criterion scores by judge">
+        <div class="mobile-records">@forelse($scores as $score)<article class="record-card"><div class="record-card-heading"><div><span class="record-kicker">{{ $score->event_name }}</span><strong>{{ $score->team_name ?? trim(($score->first_name ?? '').' '.($score->last_name ?? '')) }}</strong><p>Entry {{ $score->entry_code }}</p></div><x-badge :status="$score->status" /></div><dl><div><dt>Judge</dt><dd>{{ $score->judge_name }}</dd></div><div><dt>Criterion</dt><dd>{{ $score->criterion_name }}</dd></div><div><dt>Score</dt><dd>{{ $score->score_value }} / {{ $score->maximum_score }}</dd></div></dl></article>@empty<div class="workspace-empty"><i data-lucide="clipboard-list" aria-hidden="true"></i><strong>No scores yet</strong><p>Recorded criterion scores will appear here.</p></div>@endforelse</div>
+        <div class="table-wrap desktop-records"><table><thead><tr><th>EVENT</th><th>ENTRY</th><th>JUDGE</th><th>CRITERION</th><th>SCORE</th><th>STATUS</th></tr></thead><tbody>
+        @forelse($scores as $score)
+            <tr><td>{{ $score->event_name }}</td><td><strong>{{ $score->team_name ?? trim(($score->first_name ?? '').' '.($score->last_name ?? '')) }}</strong><small>{{ $score->entry_code }}</small></td><td>{{ $score->judge_name }}</td><td>{{ $score->criterion_name }}</td><td>{{ $score->score_value }} / {{ $score->maximum_score }}</td><td><x-badge :status="$score->status" /></td></tr>
+        @empty<tr><td colspan="6"><div class="workspace-empty"><i data-lucide="clipboard-list" aria-hidden="true"></i><strong>No scores yet</strong><p>Recorded criterion scores will appear here.</p></div></td></tr>@endforelse
+        </tbody></table></div>
+    </x-card>
+</x-layout>
