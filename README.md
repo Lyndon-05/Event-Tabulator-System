@@ -1,4 +1,4 @@
-# ADFC Event Tabulation — Phase 1
+# ADFC Event Tabulation — Phase 1 11111jkhjhj
 
 Laravel workspace targeting the competition tables and shared users described by the November 15, 2026 `adfc_onecampus_updated.sql` dump. The dump explicitly selects multiple databases; do not import it over a working server. Verify the schema on the intended server before use. PHP 8.2+, Composer, PDO MySQL and MariaDB are required.
 

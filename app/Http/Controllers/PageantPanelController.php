@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\EventRoles;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PageantPanelController
+{
+    public function index()
+    {
+        $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->orderBy('event_name')->get();
+        $judges = DB::table('competition_pageant_panel_judges as j')->join('competitions as e', 'e.event_id', '=', 'j.event_id')->join('users as p', 'p.user_id', '=', 'j.primary_user_id')->join('users as b', 'b.user_id', '=', 'j.backup_user_id')->whereNull('j.deleted_at')->select('j.*', 'e.event_name', 'p.full_name as primary_name', 'b.full_name as backup_name')->orderBy('e.event_name')->orderBy('j.label')->get();
+        $tabulators = EventRoles::users('Tabulator')->orderBy('u.full_name')->get(['u.user_id', 'u.full_name']);
+        $categories = DB::table('competition_pageant_categories')->orderBy('category_order')->get();
+        $candidates = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')
+            ->whereIn('e.event_id', $events->pluck('event_id'))->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
+            ->select('e.entry_id', 'e.event_id', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->get();
+        $scores = DB::table('competition_pageant_category_scores as s')->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->select('s.*', 'j.label as judge_label', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->orderBy('j.label')->get();
+        return view('admin.pageant-panel', compact('events', 'judges', 'tabulators', 'categories', 'scores', 'candidates'));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validated($request);
+        try {
+            DB::transaction(function () use ($data) {
+                $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
+                abort_unless($event && strtolower(trim($event->event_category)) === 'pageant', 404);
+                if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be added after scoring begins.']);
+                $this->checkTabulators($data);
+                DB::table('competition_pageant_panel_judges')->insert($data + ['active_user_id'=>$data['primary_user_id'], 'created_at'=>now(), 'updated_at'=>now()]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['label'=>'That judge label has already been used in this pageant.']);
+        }
+        return back()->with('success', 'Pageant judge and tabulators added.');
+    }
+
+    public function update(Request $request, int $judge)
+    {
+        $data = $request->validate(['label'=>'required|string|max:100']);
+        try {
+            $record = DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->first();
+            abort_unless($record, 404);
+            DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->update(['label'=>$data['label'], 'updated_at'=>now()]);
+        } catch (UniqueConstraintViolationException $e) {
+            throw ValidationException::withMessages(['label'=>'That judge label has already been used in this pageant.']);
+        }
+        return back()->with('success', 'Judge label updated.');
+    }
+
+    public function destroy(int $judge)
+    {
+        DB::transaction(function () use ($judge) {
+            $record = DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->first();
+            abort_unless($record, 404);
+            DB::table('competitions')->where('event_id', $record->event_id)->lockForUpdate()->first();
+            if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $record->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be removed after scoring begins.']);
+            DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->update(['deleted_at'=>now(), 'updated_at'=>now()]);
+        });
+        return back()->with('success', 'Judge removed from the pageant panel.');
+    }
+
+    public function activate(Request $request, int $judge)
+    {
+        $data = $request->validate(['reason'=>'required|string|max:1000']);
+        DB::transaction(function () use ($judge, $data, $request) {
+            $record = DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($record, 404);
+            if ((int) $record->active_user_id !== (int) $record->primary_user_id || !EventRoles::users('Tabulator')->where('u.user_id', $record->backup_user_id)->exists()) throw ValidationException::withMessages(['reason'=>'An active backup is required and takeover can happen only once.']);
+            DB::table('competition_pageant_takeovers')->insert(['judge_id'=>$judge, 'activated_by'=>$request->session()->get('admin_id'), 'reason'=>$data['reason'], 'activated_at'=>now()]);
+            DB::table('competition_pageant_panel_judges')->where('id', $judge)->update(['active_user_id'=>$record->backup_user_id, 'updated_at'=>now()]);
+        });
+        return back()->with('success', 'Backup activated for the remainder of the pageant.');
+    }
+
+    private function validated(Request $request): array
+    {
+        return $request->validate(['event_id'=>'required|integer|min:1', 'label'=>'required|string|max:100', 'primary_user_id'=>'required|integer|min:1', 'backup_user_id'=>'required|integer|min:1|different:primary_user_id']);
+    }
+
+    private function checkTabulators(array $data): void
+    {
+        foreach ([$data['primary_user_id'], $data['backup_user_id']] as $id) {
+            if (!EventRoles::users('Tabulator')->where('u.user_id', $id)->exists()) throw ValidationException::withMessages(['primary_user_id'=>'Select active tabulators with event access.']);
+        }
+    }
+}

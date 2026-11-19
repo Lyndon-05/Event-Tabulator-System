@@ -9,6 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ asset('landing.css') }}?v={{ filemtime(public_path('landing.css')) }}">
+    <link rel="stylesheet" href="{{ asset('event-schedule.css') }}?v={{ filemtime(public_path('event-schedule.css')) }}">
     <script defer src="https://unpkg.com/lucide@latest"></script>
 <link rel="stylesheet" href="{{ asset('action-buttons.css') }}?v={{ filemtime(public_path('action-buttons.css')) }}"></head>
 <body>
@@ -76,28 +77,26 @@
                     // An empty collection alone cannot distinguish a failed query from a successful empty list.
                     $listingAvailable = ($eventsAvailable ?? false) === true || (isset($events) && $events->isNotEmpty());
                 @endphp
-                <div class="public-grid">
+                <div class="event-schedule" aria-label="Published event schedule">
                     @foreach(['Upcoming' => 'upcoming', 'Ongoing' => 'ongoing', 'Completed' => 'completed'] as $status => $anchor)
-                        <section class="public-card event-group" id="{{ $anchor }}">
-                            <span class="public-card-icon">EVENTS · {{ strtoupper($status) }}</span><h3>{{ $status }} events</h3>
-                            <p class="section-description">@if($status === 'Upcoming') Discover competitions scheduled for the community. @elseif($status === 'Ongoing') Follow competitions currently in progress. @else Explore competitions that have concluded. @endif</p>
+                        <section class="schedule-group" id="{{ $anchor }}" aria-labelledby="schedule-heading-{{ $anchor }}">
+                            <div class="schedule-group-header"><div><span class="schedule-kicker">ADFC · EVENT SCHEDULE</span><h3 id="schedule-heading-{{ $anchor }}">{{ $status }} events</h3></div><span class="schedule-group-count">{{ $listingAvailable ? $events->where('status', $status)->count().' events' : 'Unavailable' }}</span></div>
                             @if(!$listingAvailable)
-                                <p>Event information is currently unavailable.</p>
+                                <p class="schedule-empty" role="status">Event information is currently unavailable. Please check back later.</p>
                             @else
-                                <div class="event-list-grid">@forelse($events->where('status', $status) as $event)
-                                    <article class="event-list-item">
-                                        <span class="event-status">{{ $event->status }}</span>
-                                        <h4><a href="{{ route('public.events.show', $event->event_id) }}">{{ $event->event_name }}</a></h4>
-                                        @if($event->event_category)<p>{{ $event->event_category }}</p>@endif
-                                        <p>@if($event->event_date)<time datetime="{{ $event->event_date }}">{{ \Carbon\Carbon::parse($event->event_date)->format('F j, Y') }}</time>@else Date not announced @endif</p>
-                                        <a class="event-link" href="{{ route('public.events.show', $event->event_id) }}">View event <span class="sr-only">{{ $event->event_name }}</span> →</a>
+                                <div class="schedule-list">@forelse($events->where('status', $status) as $event)
+                                    <article class="schedule-item">
+                                        <div class="schedule-date"><div>@if($event->event_date)@php $date = \Carbon\Carbon::parse($event->event_date); @endphp<time datetime="{{ $event->event_date }}"><span>{{ $date->format('M') }}</span><strong>{{ $date->format('d') }}</strong><small>{{ $date->format('Y') }}</small></time>@else<span class="schedule-date-tba">Date to be announced</span>@endif<div class="schedule-extra"><span>@if(!empty($event->start_time)){{ \Carbon\Carbon::parse($event->start_time)->format('g:i A') }}@if(!empty($event->end_time)) – {{ \Carbon\Carbon::parse($event->end_time)->format('g:i A') }}@endif @else Time to be announced @endif</span><span>{{ $event->venue ?? 'Venue to be announced' }}</span></div></div></div>
+                                        <div class="schedule-banner"><div class="schedule-banner-copy"><span class="schedule-category">{{ $event->event_category ?: 'Event' }} <span aria-hidden="true">/</span> {{ $event->status }}</span><h4><a href="{{ route('public.events.show', $event->event_id) }}">{{ $event->event_name }}</a></h4><a class="schedule-link" href="{{ route('public.events.show', $event->event_id) }}">View event <span class="sr-only">{{ $event->event_name }}</span><span aria-hidden="true">↗</span></a></div><span class="schedule-art" aria-hidden="true">✦</span></div>
                                     </article>
                                 @empty
-                                    <div class="public-empty"><strong>No published {{ strtolower($status) }} events.</strong><p>Check back for updates.</p></div>
+                                    <div class="schedule-empty"><strong>No published {{ strtolower($status) }} events.</strong><p>Check back for updates.</p></div>
                                 @endforelse</div>
                             @endif
                         </section>
                     @endforeach
+                </div>
+                <div class="public-grid">
                     <section class="public-card scoreboard-section" id="sports" aria-labelledby="sports-heading">
                         <span class="public-card-icon" aria-hidden="true">03</span><h3 id="sports-heading">Sports scoreboards</h3>
                         <p>Showing up to 100 recent matches. Refresh this page for updated scores.</p>

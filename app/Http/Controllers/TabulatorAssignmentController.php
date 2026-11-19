@@ -16,18 +16,25 @@ class TabulatorAssignmentController
         abort_unless(EventAdministrator::allows($admin), 403);
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $this->authorizeAdmin();
-        $events = DB::table('competitions')->orderBy('event_name')->get(['event_id', 'event_name']);
+        $section = $request->query('section', 'pageant');
+        abort_unless(is_string($section) && in_array($section, ['pageant', 'sports', 'other'], true), 404);
+        if ($section === 'pageant') return app(PageantPanelController::class)->index();
+        $events = DB::table('competitions')->where(function ($q) use ($section) {
+            if ($section === 'sports') $q->whereRaw('LOWER(TRIM(event_category)) = ?', ['sports']);
+            else $q->whereNull('event_category')->orWhereRaw('LOWER(TRIM(event_category)) NOT IN (?, ?)', ['sports', 'pageant']);
+        })->orderBy('event_name')->get(['event_id', 'event_name', 'event_category']);
         $tabulators = \App\Support\EventRoles::users('Tabulator')->orderBy('u.full_name')->get(['u.user_id', 'u.full_name']);
         $assignments = DB::table('competition_tabulator_assignments as a')
             ->join('competitions as e', 'e.event_id', '=', 'a.event_id')
             ->join('users as u', 'u.user_id', '=', 'a.user_id')
+            ->whereIn('a.event_id', $events->pluck('event_id'))
             ->select('a.record_uuid', 'e.event_name', 'u.full_name')
             ->orderBy('e.event_name')->orderBy('u.full_name')->get();
 
-        return view('sports.assignments', compact('events', 'tabulators', 'assignments'))
+        return view('sports.assignments', compact('events', 'tabulators', 'assignments', 'section'))
             ->with('staffUser', view()->shared('adminUser'));
     }
 
@@ -40,15 +47,22 @@ class TabulatorAssignmentController
         ]);
         if (!\App\Support\EventRoles::users('Tabulator')->where('u.user_id', $data['user_id'])->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['user_id' => 'Choose an active tabulator with event access.']);
 
-        $inserted = DB::table('competition_tabulator_assignments')->insertOrIgnore([
-            'event_id' => $data['event_id'], 'user_id' => $data['user_id'],
-            'record_uuid' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $section = DB::transaction(function () use ($data, &$inserted) {
+            $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
+            abort_unless($event, 404);
+            $category = strtolower(trim((string) $event->event_category));
+            if ($category === 'pageant') throw \Illuminate\Validation\ValidationException::withMessages(['event_id'=>'Assign pageant tabulators through the pageant panel.']);
+            $inserted = DB::table('competition_tabulator_assignments')->insertOrIgnore([
+                'event_id' => $data['event_id'], 'user_id' => $data['user_id'],
+                'record_uuid' => (string) Str::uuid(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+            return $category === 'sports' ? 'sports' : 'other';
+        });
 
         if (!$inserted) {
-            return redirect()->route('assignments.index')->withErrors(['user_id' => 'The assignment could not be added; it may already exist.']);
+            return redirect()->route('assignments.index', ['section'=>$section])->withErrors(['user_id' => 'The assignment could not be added; it may already exist.']);
         }
-        return redirect()->route('assignments.index')->with('success', 'Tabulator assignment saved.');
+        return redirect()->route('assignments.index', ['section'=>$section])->with('success', 'Tabulator assignment saved.');
     }
 
     public function destroy(Request $request, $assignment)
@@ -57,6 +71,6 @@ class TabulatorAssignmentController
         $deleted = DB::table('competition_tabulator_assignments')->where('record_uuid', $assignment)->delete();
         abort_unless($deleted, 404);
 
-        return redirect()->route('assignments.index')->with('success', 'Tabulator assignment removed.');
+        return back()->with('success', 'Tabulator assignment removed.');
     }
 }

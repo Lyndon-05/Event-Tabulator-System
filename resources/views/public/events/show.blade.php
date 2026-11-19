@@ -25,6 +25,8 @@
                 <dl class="event-meta">
                     <div><dt>Category</dt><dd>{{ $event->event_category ?: 'Not announced' }}</dd></div>
                     <div><dt>Date</dt><dd>@if($event->event_date)<time datetime="{{ $event->event_date }}">{{ \Carbon\Carbon::parse($event->event_date)->format('F j, Y') }}</time>@else Not announced @endif</dd></div>
+                    <div><dt>Time</dt><dd>@if(!empty($event->start_time)){{ \Carbon\Carbon::parse($event->start_time)->format('g:i A') }}@if(!empty($event->end_time)) – {{ \Carbon\Carbon::parse($event->end_time)->format('g:i A') }}@endif @else Not announced @endif</dd></div>
+                    <div><dt>Venue</dt><dd>{{ $event->venue ?? 'Not announced' }}</dd></div>
                 </dl>
                 @if($event->description)<div class="event-description"><h2>About this event</h2><p>{{ $event->description }}</p></div>@endif
             </section>

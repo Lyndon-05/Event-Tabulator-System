@@ -34,6 +34,9 @@ foreach (App\Support\EventRoles::STAFF as $role => $roleName) {
     $detail = $controller->show($request, 1, new App\Http\Controllers\PublicEventController());
     $ok = $detail->getStatusCode() === 200 && str_contains($detail->getContent(), 'Workspace navigation') && str_contains($detail->getContent(), 'Public event');
     echo ($ok ? 'PASS ' : 'FAIL ').$role." event detail retains workspace\n"; if (!$ok) ++$failures;
+    $detailBody = $detail->getContent();
+    $ok = str_contains($detailBody, 'Participant information is currently unavailable.') && str_contains($detailBody, 'Final results are currently unavailable.') && str_contains($detailBody, 'Sports match information is currently unavailable.');
+    echo ($ok ? 'PASS ' : 'FAIL ').$role." event detail reports unavailable data\n"; if (!$ok) ++$failures;
     $private = $controller->show($request, 2, new App\Http\Controllers\PublicEventController());
     $ok = $private->getStatusCode() === 404;
     echo ($ok ? 'PASS ' : 'FAIL ').$role." cannot view unpublished event\n"; if (!$ok) ++$failures;

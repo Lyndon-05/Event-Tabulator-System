@@ -42,6 +42,7 @@ class StaffApplicationsController
                 $application=DB::table('competition_staff_requests')->where('id',$id)->lockForUpdate()->first();
                 abort_unless($application,404);
                 if ($application->status !== 'Pending') throw ValidationException::withMessages(['decision'=>'This application has already been reviewed.']);
+                if ($data['decision'] === 'approve' && $application->requested_role === 'Judge') throw ValidationException::withMessages(['decision'=>'Judge accounts are no longer created. Reject this application instead.']);
                 $userId=null;
                 if ($data['decision']==='approve') {
                     $roleId=$this->roleId($application->requested_role);
@@ -57,15 +58,7 @@ class StaffApplicationsController
 
     public function create(Request $request)
     {
-        $data=$request->validate(['full_name'=>['required','string','max:150'],'username'=>['required','string','max:50','alpha_dash:ascii',Rule::unique('users','username'),Rule::unique('competition_staff_requests','username')],'role'=>['required',Rule::in(['Judge'])],'password'=>['required','string','min:8','max:72','confirmed']]);
-        try {
-            DB::transaction(function () use ($data) {
-                $roleId=$this->roleId($data['role']);
-                $id=DB::table('users')->insertGetId(['user_uid'=>(string)Str::uuid(),'full_name'=>$data['full_name'],'username'=>$data['username'],'password_hash'=>Hash::make($data['password']),'status'=>'Active','must_change_password'=>true]);
-                DB::table('user_access_roles')->insert(['user_id'=>$id,'role_id'=>$roleId,'module_code'=>EventRoles::MODULE]);
-            });
-        } catch (UniqueConstraintViolationException $e) { throw ValidationException::withMessages(['username'=>'This username is already in use.']); }
-        return redirect()->route('staff.accounts')->with('success','Account created. Share the temporary password securely.');
+        throw ValidationException::withMessages(['role'=>'Judge accounts are no longer created. Use the pageant panel to add judges.']);
     }
 
     public function assignExisting(Request $request)

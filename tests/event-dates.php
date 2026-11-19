@@ -15,9 +15,20 @@ config(['database.default'=>'date_test', 'database.connections.date_test'=>['dri
 DB::purge('date_test');
 if (DB::connection()->getDatabaseName() !== ':memory:') throw new RuntimeException('Isolated database required');
 Schema::create('competitions', function (Blueprint $t) { $t->increments('event_id'); $t->string('event_name'); $t->string('event_category'); $t->string('status'); $t->date('event_date')->nullable(); $t->text('description')->nullable(); $t->string('record_uuid'); $t->integer('created_by')->nullable(); });
+(require dirname(__DIR__).'/database/migrations/2026_11_18_000003_create_competition_event_schedules.php')->up();
 $session=app('session.store'); $session->start(); $session->put('admin_id', 1);
 Carbon::setTestNow(Carbon::parse('2026-11-08 12:00:00', 'Asia/Manila'));
 $controller=new App\Http\Controllers\AdminController();
+$scheduleRequest = Request::create('/', 'POST', ['event_name'=>'Scheduled', 'event_category'=>'Pageant', 'status'=>'Upcoming', 'event_date'=>'2026-11-09', 'venue'=>'School Hall', 'start_time'=>'08:00', 'end_time'=>'12:00']); $scheduleRequest->setLaravelSession($session);
+$controller->store($scheduleRequest, 'events');
+$schedule = DB::table('competition_event_schedules')->first();
+if (!$schedule || $schedule->venue !== 'School Hall' || $schedule->start_time !== '08:00') throw new RuntimeException('Schedule not saved');
+$update = Request::create('/', 'PUT', ['event_name'=>'Scheduled', 'event_category'=>'Pageant', 'status'=>'Upcoming', 'event_date'=>'2026-11-09', 'venue'=>'New Hall', 'start_time'=>'09:00', 'end_time'=>'13:00']); $update->setLaravelSession($session);
+$controller->update($update, 'events', $schedule->event_id);
+if (DB::table('competition_event_schedules')->where('event_id', $schedule->event_id)->value('venue') !== 'New Hall') throw new RuntimeException('Schedule not updated');
+$invalid = Request::create('/', 'POST', ['event_name'=>'Invalid', 'event_category'=>'Pageant', 'status'=>'Upcoming', 'event_date'=>'2026-11-09', 'start_time'=>'12:00', 'end_time'=>'08:00']); $invalid->setLaravelSession($session);
+try { $controller->store($invalid, 'events'); throw new RuntimeException('Invalid schedule accepted'); } catch (ValidationException $e) {}
+echo "PASS event schedule saved and invalid time range rejected\n";
 $checks=0; $failures=0;
 function checkEventDate(bool $ok, string $label): void { global $checks,$failures; ++$checks; if (!$ok) ++$failures; echo ($ok?'PASS ':'FAIL ').$label.PHP_EOL; }
 function requestDate(?string $date): Request { $r=Request::create('/', 'POST', ['event_name'=>'Test', 'event_category'=>'Sports', 'status'=>'Upcoming', 'event_date'=>$date]); $r->setLaravelSession(app('session.store')); return $r; }

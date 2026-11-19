@@ -1,0 +1,18 @@
+const fs = require('fs');
+const vm = require('vm');
+const assert = require('assert');
+const fields = [];
+for (let n=1;n<=5;n++) for (const side of ['a','b']) fields.push({dataset:{setNumber:String(n),setSide:side},value:'',addEventListener:(_,fn)=>{fields.update=fn;}});
+const displays = {};
+for (const key of ['current-a','current-b','won-a','won-b','set']) displays[`[data-volley-${key}]`] = {textContent:''};
+const board={querySelectorAll:()=>fields,querySelector:selector=>displays[selector]};
+let ready;
+const document={addEventListener:(_,fn)=>{ready=fn;},querySelectorAll:()=>[board]};
+vm.runInNewContext(fs.readFileSync('public/volleyball-scoreboard.js','utf8'),{document});
+ready();
+fields[0].value='25'; fields[1].value='20'; fields[2].value='19'; fields[3].value='25'; fields.update();
+assert.equal(displays['[data-volley-won-a]'].textContent,'1');
+assert.equal(displays['[data-volley-won-b]'].textContent,'1');
+assert.equal(displays['[data-volley-current-a]'].textContent,'19');
+assert.equal(displays['[data-volley-set]'].textContent,'Set 2');
+console.log('PASS local set scores, current set and sets won');

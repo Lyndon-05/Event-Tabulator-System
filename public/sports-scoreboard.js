@@ -14,16 +14,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.querySelectorAll('[data-local-clocks]').forEach(board => {
-        const controls = board.querySelector('.local-clock-controls');
-        if (!controls) return;
-        const gameDisplay = board.querySelector('[data-game-display]');
+        const input = board.querySelector('[data-clock-input]');
+        if (!input) return;
         const shotDisplay = board.querySelector('[data-shot-display]');
-        const input = controls.querySelector('[data-clock-input]');
-        const message = controls.querySelector('[data-clock-message]');
-        const gameToggle = controls.querySelector('[data-clock-toggle]');
-        const shotToggle = controls.querySelector('[data-shot-toggle]');
-        let gameSeconds = null, shotSeconds = 24, gameEnd = null, shotEnd = null;
-        controls.hidden = false;
+        const message = board.querySelector('[data-clock-message]');
+        const gameToggle = board.querySelector('[data-clock-toggle]');
+        const shotToggle = board.querySelector('[data-shot-toggle]');
+        let gameSeconds = 600, shotSeconds = 24, gameEnd = null, shotEnd = null;
+        input.disabled = false;
+        board.querySelectorAll('[data-clock-actions]').forEach(actions => { actions.hidden = false; });
+        let editing = false;
         const render = () => {
             if (gameEnd !== null) {
                 gameSeconds = Math.max(0, Math.ceil((gameEnd - Date.now()) / 1000));
@@ -33,25 +33,35 @@ document.addEventListener('DOMContentLoaded', () => {
                 shotSeconds = Math.max(0, Math.ceil((shotEnd - Date.now()) / 1000));
                 if (!shotSeconds) shotEnd = null;
             }
-            gameDisplay.textContent = gameSeconds === null ? '—:—' : `${Math.floor(gameSeconds / 60)}:${String(gameSeconds % 60).padStart(2, '0')}`;
+            if (!editing || gameEnd !== null) input.value = `${Math.floor(gameSeconds / 60)}:${String(gameSeconds % 60).padStart(2, '0')}`;
             shotDisplay.textContent = String(shotSeconds).padStart(2, '0');
-            gameToggle.textContent = gameEnd === null ? 'Start game clock' : 'Pause game clock';
-            shotToggle.textContent = shotEnd === null ? 'Start shot clock' : 'Pause shot clock';
+            const gameLabel = gameEnd === null ? 'Start game clock' : 'Pause game clock';
+            const shotLabel = shotEnd === null ? 'Start shot clock' : 'Pause shot clock';
+            gameToggle.setAttribute('aria-label', gameLabel); gameToggle.title = gameLabel;
+            shotToggle.setAttribute('aria-label', shotLabel); shotToggle.title = shotLabel;
+            gameToggle.querySelector('[data-clock-icon]').textContent = gameEnd === null ? '▶' : '❚❚';
+            shotToggle.querySelector('[data-shot-icon]').textContent = shotEnd === null ? '▶' : '❚❚';
+            input.readOnly = gameEnd !== null;
         };
-        controls.querySelector('[data-clock-set]').addEventListener('click', () => {
+        const readInput = () => {
             const match = /^(\d{1,3}):([0-5]\d)$/.exec(input.value.trim());
-            if (!match) { message.textContent = 'Enter a time in minutes:seconds, such as 10:00.'; return; }
-            gameSeconds = Number(match[1]) * 60 + Number(match[2]);
-            gameEnd = null; message.textContent = ''; render();
+            if (!match) { message.textContent = 'Enter a time in minutes:seconds, such as 10:00.'; return false; }
+            gameSeconds = Number(match[1]) * 60 + Number(match[2]); message.textContent = ''; return true;
+        };
+        input.addEventListener('input', () => { editing = true; });
+        input.addEventListener('change', () => { if (readInput()) { editing = false; render(); } });
+        board.querySelector('[data-clock-reset]').addEventListener('click', () => {
+            gameSeconds = 600; gameEnd = null; editing = false; input.value = '10:00'; message.textContent = ''; render();
         });
         gameToggle.addEventListener('click', () => {
-            render();
-            if (gameEnd !== null) gameEnd = null;
-            else if (gameSeconds > 0) { message.textContent = ''; gameEnd = Date.now() + gameSeconds * 1000; }
-            else message.textContent = 'Set a game clock time greater than zero first.';
+            if (gameEnd !== null) { render(); gameEnd = null; }
+            else if (readInput()) {
+                if (gameSeconds > 0) { editing = false; message.textContent = ''; gameEnd = Date.now() + gameSeconds * 1000; }
+                else message.textContent = 'Set a game clock time greater than zero first.';
+            }
             render();
         });
-        controls.querySelector('[data-shot-reset]').addEventListener('click', () => {
+        board.querySelector('[data-shot-reset]').addEventListener('click', () => {
             shotSeconds = 24; shotEnd = null; message.textContent = ''; render();
         });
         shotToggle.addEventListener('click', () => {

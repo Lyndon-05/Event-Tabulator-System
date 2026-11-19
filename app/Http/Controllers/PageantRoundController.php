@@ -12,8 +12,8 @@ class PageantRoundController
     {
         $user = $request->attributes->get('pageantManager');
         $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->orderBy('event_name')->get();
-        $rounds = DB::table('pageant_rounds')->orderBy('round_order')->get();
-        $criteria = DB::table('pageant_round_criteria')->orderBy('id')->get();
+        $rounds = DB::table('competition_pageant_rounds')->orderBy('round_order')->get();
+        $criteria = DB::table('competition_pageant_round_criteria')->orderBy('id')->get();
         return response()->view('staff.pageant-rounds', compact('user', 'events', 'rounds', 'criteria'))->header('Cache-Control', 'no-store, private');
     }
 
@@ -36,19 +36,19 @@ class PageantRoundController
         DB::transaction(function () use ($event, $data) {
             $pageant = DB::table('competitions')->where('event_id', $event)->lockForUpdate()->first();
             abort_unless($pageant && strtolower(trim($pageant->event_category)) === 'pageant', 404);
-            if (DB::table('pageant_round_scores as s')->join('pageant_round_criteria as c', 'c.id', '=', 's.criterion_id')->join('pageant_rounds as r', 'r.id', '=', 'c.round_id')->where('r.event_id', $event)->exists()) {
+            if (DB::table('competition_pageant_round_scores as s')->join('competition_pageant_round_criteria as c', 'c.id', '=', 's.criterion_id')->join('competition_pageant_rounds as r', 'r.id', '=', 'c.round_id')->where('r.event_id', $event)->exists()) {
                 throw ValidationException::withMessages(['name'=>'Rounds cannot be changed after scoring begins.']);
             }
-            $rounds = DB::table('pageant_rounds')->where('event_id', $event)->get();
+            $rounds = DB::table('competition_pageant_rounds')->where('event_id', $event)->get();
             if ($rounds->contains('round_order', (int) $data['round_order'])) {
                 throw ValidationException::withMessages(['round_order'=>'That round number is already used.']);
             }
             if ((float) $rounds->sum('weight') + (float) $data['weight'] > 100.000001) {
                 throw ValidationException::withMessages(['weight'=>'Round weights cannot exceed 100%.']);
             }
-            $id = DB::table('pageant_rounds')->insertGetId(['event_id'=>$event, 'name'=>$data['name'], 'round_order'=>$data['round_order'], 'weight'=>$data['weight'], 'advance_count'=>$data['advance_count'] ?? null, 'created_at'=>now(), 'updated_at'=>now()]);
+            $id = DB::table('competition_pageant_rounds')->insertGetId(['event_id'=>$event, 'name'=>$data['name'], 'round_order'=>$data['round_order'], 'weight'=>$data['weight'], 'advance_count'=>$data['advance_count'] ?? null, 'created_at'=>now(), 'updated_at'=>now()]);
             foreach ($data['criteria'] as $criterion) {
-                DB::table('pageant_round_criteria')->insert(['round_id'=>$id, 'name'=>$criterion['name'], 'weight'=>$criterion['weight'], 'maximum_score'=>$criterion['maximum_score']]);
+                DB::table('competition_pageant_round_criteria')->insert(['round_id'=>$id, 'name'=>$criterion['name'], 'weight'=>$criterion['weight'], 'maximum_score'=>$criterion['maximum_score']]);
             }
         });
         return back()->with('success', 'Round and criteria saved.');

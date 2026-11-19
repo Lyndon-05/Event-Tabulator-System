@@ -14,6 +14,7 @@ class AdminController
 {
     public function index(string $page)
     {
+        if ($page === 'judges') return redirect()->route('admin.pageant-panel.index');
         if ($page === 'scores') {
             $scores = DB::table('competition_scores as s')
                 ->join('competition_entries as en', 'en.entry_id', '=', 's.entry_id')
@@ -76,6 +77,15 @@ class AdminController
         $criteria = DB::table('competition_criteria')->join('competitions','competitions.event_id','=','competition_criteria.event_id')->orderBy('competitions.event_name')->orderBy('display_order')->get();
         $assignments = DB::table('competition_judges')->join('competitions','competitions.event_id','=','competition_judges.event_id')->join('users','users.user_id','=','competition_judges.judge_user_id')->select('competition_judges.*','competitions.event_name','users.full_name')->get();
         $counts = ['events'=>$events->count(), 'ongoing'=>$events->where('status','Ongoing')->count(), 'completed'=>$events->where('status','Completed')->count(), 'participants'=>$participants->count(), 'judges'=>$judges->count(), 'upcoming'=>$events->where('status','Upcoming')->count()];
+        if ($page === 'events' && Schema::hasTable('competition_event_schedules')) {
+            $schedules = DB::table('competition_event_schedules')->whereIn('event_id', $events->pluck('event_id'))->get()->keyBy('event_id');
+            foreach ($events as $event) {
+                $schedule = $schedules->get($event->event_id);
+                $event->venue = $schedule->venue ?? null;
+                $event->start_time = $schedule->start_time ?? null;
+                $event->end_time = $schedule->end_time ?? null;
+            }
+        }
         $photoStorageAvailable = $page === 'participants' && Schema::hasTable('competition_participant_photos');
         $photoParticipantIds = $photoStorageAvailable ? DB::table('competition_participant_photos')->pluck('participant_id')->all() : [];
         $photoVisibilityAvailable = $photoStorageAvailable && Schema::hasColumn('competition_participant_photos', 'is_public');
@@ -93,7 +103,11 @@ class AdminController
         switch ($resource) {
             case 'events':
                 $data = $this->eventData($request); $data['created_by'] = $request->session()->get('admin_id') ?? $request->session()->get('staff_id');
-                DB::table('competitions')->insert($data + ['record_uuid'=>$uuid]); break;
+                $schedule = $this->scheduleData($request);
+                DB::transaction(function () use ($data, $uuid, $schedule) {
+                    $id = DB::table('competitions')->insertGetId($data + ['record_uuid'=>$uuid]);
+                    if ($schedule !== null) DB::table('competition_event_schedules')->insert(['event_id'=>$id] + $schedule);
+                }); break;
             case 'participants':
                 $data = $request->validate(['student_id'=>['required','integer','min:1'], 'participant_type'=>['required',Rule::in(['Individual','Team Member'])], 'status'=>['required',Rule::in(['Active','Inactive'])]]);
                 $request->validate(['photo' => ParticipantPhotoController::rules(false)], [
@@ -123,7 +137,7 @@ class AdminController
                 }
                 break;
             case 'judges':
-                return redirect()->route('staff.accounts')->withErrors(['role'=>'Create judge accounts from Staff accounts.']);
+                return redirect()->route('admin.pageant-panel.index')->withErrors(['role'=>'Use the pageant panel to manage judges without accounts.']);
             case 'teams':
                 $data=$request->validate(['team_name'=>'required|string|max:150','department'=>'nullable|string|max:150','coach_name'=>'nullable|string|max:150']);
                 DB::table('competition_teams')->insert($data + ['record_uuid'=>$uuid]); break;
@@ -181,7 +195,11 @@ class AdminController
         if ($resource === 'criteria' && DB::table('competition_scores')->where('criterion_id',$id)->exists()) {
             throw ValidationException::withMessages(['criterion_name'=>'Criteria with recorded scores cannot be edited.']);
         }
-        DB::table($table)->where($key,$id)->update($data);
+        $schedule = $resource === 'events' ? $this->scheduleData($request) : null;
+        DB::transaction(function () use ($table, $key, $id, $data, $resource, $schedule) {
+            DB::table($table)->where($key,$id)->update($data);
+            if ($resource === 'events' && $schedule !== null) DB::table('competition_event_schedules')->updateOrInsert(['event_id'=>$id], $schedule);
+        });
         return back()->with('success','Record updated successfully.');
     }
 
@@ -200,6 +218,18 @@ class AdminController
             }],
             'status'=>['required',Rule::in(['Upcoming','Ongoing','Completed'])],
         ]);
+    }
+    private function scheduleData(Request $request): ?array
+    {
+        $data = $request->validate(['venue'=>'nullable|string|max:255', 'start_time'=>'nullable|date_format:H:i', 'end_time'=>'nullable|date_format:H:i']);
+        if ($request->filled('end_time') && !$request->filled('start_time')) throw ValidationException::withMessages(['end_time'=>'Enter a start time before an end time.']);
+        if ($request->filled('start_time') && $request->filled('end_time') && $data['end_time'] <= $data['start_time']) throw ValidationException::withMessages(['end_time'=>'The end time must be later than the start time on the same day.']);
+        if (!$request->hasAny(['venue', 'start_time', 'end_time'])) return null;
+        if (!Schema::hasTable('competition_event_schedules')) {
+            if ($request->filled('venue') || $request->filled('start_time') || $request->filled('end_time')) throw ValidationException::withMessages(['venue'=>'Event schedule storage is not available. Contact the administrator.']);
+            return null;
+        }
+        return ['venue'=>$data['venue'] ?? null, 'start_time'=>$data['start_time'] ?? null, 'end_time'=>$data['end_time'] ?? null];
     }
     private function participantData(Request $r, ?int $id=null): array
     {

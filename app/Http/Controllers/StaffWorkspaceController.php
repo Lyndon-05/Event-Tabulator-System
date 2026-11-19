@@ -26,6 +26,15 @@ class StaffWorkspaceController
                 $events = DB::table('competitions')
                     ->select('event_id', 'event_name', 'event_category', 'event_date', 'status', 'description', 'is_published')
                     ->orderBy('event_date')->orderBy('event_id')->get();
+                if (\Illuminate\Support\Facades\Schema::hasTable('competition_event_schedules')) {
+                    $schedules = DB::table('competition_event_schedules')->whereIn('event_id', $events->pluck('event_id'))->get()->keyBy('event_id');
+                    foreach ($events as $event) {
+                        $schedule = $schedules->get($event->event_id);
+                        $event->venue = $schedule->venue ?? null;
+                        $event->start_time = $schedule->start_time ?? null;
+                        $event->end_time = $schedule->end_time ?? null;
+                    }
+                }
                 $pageantCandidates = DB::table('competition_participants as p')
                     ->join('students as s', 's.student_id', '=', 'p.student_id')
                     ->where('p.status', 'Active')

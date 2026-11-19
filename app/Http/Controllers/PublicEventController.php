@@ -25,6 +25,7 @@ class PublicEventController
             $events = collect();
             $eventsAvailable = false;
         }
+        if ($eventsAvailable) $this->attachSchedules($events);
 
         try {
             $rankings = DB::table('competition_results as r')
@@ -94,6 +95,7 @@ class PublicEventController
         if (!$event) {
             return response('Event not found.', 404)->header('Cache-Control', 'no-store, private');
         }
+        $this->attachSchedules(collect([$event]));
 
         try {
             $results = DB::table('competition_results as r')
@@ -126,6 +128,22 @@ class PublicEventController
             $participantsAvailable = false;
         }
         return response()->view('public.events.show', compact('event', 'results', 'resultsAvailable', 'matches', 'matchesAvailable', 'participants', 'participantsAvailable'))->header('Cache-Control', 'no-store, private');
+    }
+
+    private function attachSchedules($events): void
+    {
+        if ($events->isEmpty()) return;
+        try {
+            $schedules = DB::table('competition_event_schedules')->whereIn('event_id', $events->pluck('event_id'))->get()->keyBy('event_id');
+            foreach ($events as $event) {
+                $schedule = $schedules->get($event->event_id);
+                $event->venue = $schedule->venue ?? null;
+                $event->start_time = $schedule->start_time ?? null;
+                $event->end_time = $schedule->end_time ?? null;
+            }
+        } catch (QueryException $exception) {
+            report($exception);
+        }
     }
 
     private function sportsMatches(?int $eventId = null): array

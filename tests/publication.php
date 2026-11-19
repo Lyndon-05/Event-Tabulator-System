@@ -29,6 +29,7 @@ Schema::create('competition_teams', function (Blueprint $t) { $t->increments('te
 Schema::create('competition_entries', function (Blueprint $t) { $t->increments('entry_id'); $t->integer('event_id'); $t->integer('participant_id')->nullable(); $t->integer('team_id')->nullable(); $t->string('entry_code'); });
 Schema::create('competition_results', function (Blueprint $t) { $t->increments('result_id'); $t->integer('entry_id'); $t->string('result_status'); $t->decimal('total_score')->nullable(); $t->integer('rank_position')->nullable(); });
 Schema::table('competitions', function (Blueprint $t) { $t->boolean('is_published')->default(false); $t->unsignedBigInteger('publication_version')->default(0); });
+(require dirname(__DIR__).'/database/migrations/2026_11_18_000003_create_competition_event_schedules.php')->up();
 $failures = 0; $checks = 0;
 function check(bool $condition, string $label): void {
     global $failures, $checks; ++$checks;
@@ -50,6 +51,8 @@ DB::table('competitions')->insert([
 $default = DB::table('competitions')->where('event_id', 1)->first();
 check((int) $default->is_published === 0 && (int) $default->publication_version === 0, 'migration defaults private and version zero');
 DB::table('competitions')->where('event_id', 2)->update(['is_published'=>1]);
+DB::table('competitions')->where('event_id', 2)->update(['event_date'=>'2026-12-05','event_category'=>'Pageant']);
+DB::table('competition_event_schedules')->insert(['event_id'=>2,'venue'=>'School Hall','start_time'=>'08:00:00','end_time'=>'12:00:00']);
 DB::table('competition_participants')->insert([
     ['participant_id'=>1, 'first_name'=>'FinalizedSentinel', 'last_name'=>'Person'],
     ['participant_id'=>2, 'first_name'=>'ProvisionalSentinel', 'last_name'=>'Person'],
@@ -68,6 +71,8 @@ DB::table('competition_results')->insert([
 
 $home = request($kernel, 'GET', '/');
 check($home->getStatusCode() === 200 && hasText($home, 'Public Sentinel') && !hasText($home, 'Private Sentinel'), 'home lists only published events');
+check(hasText($home, 'class="event-schedule"') && hasText($home, '<span>Dec</span><strong>05</strong>') && hasText($home, 'href="http://localhost/events/2"'), 'schedule shows published event date and detail link');
+check(hasText($home, 'School Hall') && hasText($home, '8:00 AM') && hasText($home, '12:00 PM'), 'schedule shows venue and time range');
 $detail = request($kernel, 'GET', '/events/2');
 check($detail->getStatusCode() === 200 && hasText($detail, 'FinalizedSentinel') && hasText($detail, 'FINAL-ENTRY'), 'public detail includes finalized result');
 check(!hasText($detail, 'ProvisionalSentinel') && !hasText($detail, 'DRAFT-ENTRY') && !hasText($detail, 'PrivateResultSentinel'), 'public detail excludes provisional and other event results');

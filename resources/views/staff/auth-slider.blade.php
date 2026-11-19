@@ -16,7 +16,7 @@
                 <span class="auth-eyebrow">ADFC COMMUNITY</span><h1>{{ $roleLabel }}<br><em>workspace.</em></h1>
                 <p>One place to connect your role with the moments that matter.</p>
                 <div class="auth-welcome-note"><span aria-hidden="true"></span> Applications are reviewed by an administrator.</div>
-                <a class="auth-welcome-action" href="{{ route('staff.register', $role) }}" data-switch-panel="register" data-welcome-for="login" @if($initialPanel !== 'login') hidden @endif>Apply for an account</a>
+                @if($role !== 'judge')<a class="auth-welcome-action" href="{{ route('staff.register', $role) }}" data-switch-panel="register" data-welcome-for="login" @if($initialPanel !== 'login') hidden @endif>Apply for an account</a>@endif
                 <a class="auth-welcome-action" href="{{ route('staff.login', $role) }}" data-switch-panel="login" data-welcome-for="register" @if($initialPanel !== 'register') hidden @endif>Sign in</a>
             </aside>
             <div class="auth-content">
@@ -31,9 +31,9 @@
                             <label for="login-password">Password</label><input id="login-password" name="password" type="password" required autocomplete="current-password">
                             <button type="submit">Sign in <span aria-hidden="true">→</span></button>
                         </form>
-                        <p class="auth-switch">Need access? <a href="{{ route('staff.register', $role) }}" data-switch-panel="register">Apply for an account</a></p>
+                        @if($role !== 'judge')<p class="auth-switch">Need access? <a href="{{ route('staff.register', $role) }}" data-switch-panel="register">Apply for an account</a></p>@endif
                     </section>
-                    <section class="auth-panel" data-auth-panel="register" @if($initialPanel !== 'register') hidden @endif aria-labelledby="register-heading">
+                    @if($role !== 'judge')<section class="auth-panel" data-auth-panel="register" @if($initialPanel !== 'register') hidden @endif aria-labelledby="register-heading">
                         <h2 id="register-heading" tabindex="-1">Join the team.</h2><p>Apply for a {{ $roleLabel }} account. An administrator must approve your request before you can sign in.</p>
                         <form method="POST" action="{{ route('staff.register.submit', $role) }}" class="auth-form">@csrf
                             <label for="register-name">Full name</label><input id="register-name" name="full_name" value="{{ $initialPanel === 'register' ? old('full_name') : '' }}" required maxlength="150" autocomplete="name">
@@ -43,7 +43,7 @@
                             <button type="submit">Submit application <span aria-hidden="true">→</span></button>
                         </form>
                         <p class="auth-switch">Already approved? <a href="{{ route('staff.login', $role) }}" data-switch-panel="login">Sign in</a></p>
-                    </section>
+                    </section>@endif
                 </div>
             </div>
         </div>

@@ -8,7 +8,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\ValidationException;
 class StaffRegistrationController
 {
-    private const ROLES = ['organizer' => 'Event Organizer', 'judge' => 'Judge', 'tabulator' => 'Tabulator'];
+    private const ROLES = ['organizer' => 'Event Organizer', 'tabulator' => 'Tabulator'];
     public function show(string $role) { abort_unless(isset(self::ROLES[$role]), 404); return view('staff.register', ['role' => $role, 'roleLabel' => self::ROLES[$role]]); }
     public function store(Request $request, string $role)
     {

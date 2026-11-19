@@ -25,14 +25,15 @@ DB::table('user_access_roles')->insert([['user_id'=>1,'role_id'=>1,'module_code'
 DB::table('competitions')->insert(['event_id'=>1,'event_category'=>'Pageant']);
 DB::table('competition_judges')->insert(['assignment_id'=>1,'event_id'=>1,'status'=>'Active']);
 $controller = new App\Http\Controllers\PageantPairController();
-$controller->store(Request::create('/', 'POST', ['primary_user_id'=>1,'backup_user_id'=>2]), 1);
-$pair = DB::table('pageant_judge_tabulator_pairs')->first();
+$pairRequest = function (array $data) { $r = Request::create('/', 'POST', $data); $r->attributes->set('pageantManager', (object)['user_id'=>3,'role'=>'Administrator']); return $r; };
+$controller->store($pairRequest(['primary_user_id'=>1,'backup_user_id'=>2]), 1);
+$pair = DB::table('competition_pageant_judge_tabulator_pairs')->first();
 if ($pair->active_user_id != 1) throw new RuntimeException('Primary not active');
-try { $controller->store(Request::create('/', 'POST', ['primary_user_id'=>1]), 1); throw new RuntimeException('Duplicate accepted'); } catch (ValidationException $e) {}
+try { $controller->store($pairRequest(['primary_user_id'=>1]), 1); throw new RuntimeException('Duplicate accepted'); } catch (ValidationException $e) {}
 $request = Request::create('/', 'POST', ['reason'=>'Emergency']);
-$request->attributes->set('pageantManager', (object)['user_id'=>3]);
+$request->attributes->set('pageantManager', (object)['user_id'=>3,'role'=>'Administrator']);
 $controller->activate($request, $pair->id);
-$pair = DB::table('pageant_judge_tabulator_pairs')->first();
+$pair = DB::table('competition_pageant_judge_tabulator_pairs')->first();
 if ($pair->active_user_id != 2 || $pair->activated_by != 3 || $pair->activation_reason !== 'Emergency') throw new RuntimeException('Takeover not recorded');
 try { $controller->activate($request, $pair->id); throw new RuntimeException('Repeated takeover accepted'); } catch (ValidationException $e) {}
 echo "PASS pairing, duplicate rejection, and audited backup takeover\n";

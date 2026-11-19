@@ -1,0 +1,7 @@
+<div class="generic-scoreboard" aria-label="{{ $match->sport_label ?: 'Other sport' }} scoreboard for match {{ $match->match_id }}">
+<div class="generic-scoreboard-heading"><span>{{ $match->sport_label ?: 'Other sport' }} · MATCH #{{ $match->match_id }}</span><strong>{{ ucfirst($match->status) }}</strong></div>
+<div class="generic-scoreboard-teams">@foreach(['a' => $nameA, 'b' => $nameB] as $side => $name)<div><span>ENTRY {{ strtoupper($side) }}</span><strong>{{ $name }}</strong>
+@if($match->status === 'completed')<b>{{ ($side === 'a' ? $match->score_a : $match->score_b) ?? '—' }}</b>@else<input type="number" name="score_{{ $side }}" aria-label="Score for {{ $name }}" min="0" max="4294967295" step="1" inputmode="numeric" value="{{ $side === 'a' ? $match->score_a : $match->score_b }}" placeholder="—" @disabled($inactiveEntries->isNotEmpty())>@endif</div>@endforeach</div>
+<div class="generic-scoreboard-period">@if($match->status === 'completed')<p>Period: {{ $match->period ?: 'Not specified' }}</p>@else<label>Period <input name="period" maxlength="100" value="{{ $match->period }}" placeholder="Optional" @disabled($inactiveEntries->isNotEmpty())></label>@endif</div>
+@if($match->status !== 'completed')<div class="scoreboard-save"><p>Saving completes this match. Completed matches cannot be edited.</p><button type="submit" @disabled($inactiveEntries->isNotEmpty())>Save and complete match #{{ $match->match_id }}</button></div>@endif
+</div>

@@ -9,10 +9,10 @@ use Illuminate\Validation\ValidationException;
 
 class SportsMatchController
 {
-    // Staff middleware must authenticate the user and share staffUser.
-    private function staff(): array
+    // Staff middleware must authenticate the user and set the staffUser attribute.
+    private function staff(Request $request): array
     {
-        $staff = view()->shared('staffUser');
+        $staff = $request->attributes->get('staffUser');
         $role = data_get($staff, 'role');
         $id = data_get($staff, 'user_id');
         abort_unless(in_array($role, ['Administrator', 'Tabulator'], true) && $id, 403);
@@ -31,10 +31,11 @@ class SportsMatchController
 
     public function index(Request $request)
     {
-        $staff = $this->staff();
+        $staff = $this->staff($request);
         $sportFilter = $staff['role'] === 'Tabulator' ? $request->query('sport') : null;
         if (!in_array($sportFilter, ['basketball', 'volleyball', 'other'], true)) $sportFilter = null;
         $events = DB::table('competitions as e')
+            ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports'])
             ->when($staff['role'] === 'Tabulator', function ($query) use ($staff) {
                 $query->whereExists(function ($query) use ($staff) {
                     $query->selectRaw('1')->from('competition_tabulator_assignments as a')
@@ -63,22 +64,32 @@ class SportsMatchController
                         ->whereColumn('a.event_id', 'm.event_id')->where('a.user_id', $staff['user_id']);
                 });
             })->select('m.match_id', 'm.event_id', 'm.entry_a_id', 'm.entry_b_id', 'm.sport', 'm.sport_label', 'm.score_a', 'm.score_b', 'm.period', 'm.status', 'm.version', 'm.created_at', 'm.updated_at')->get();
-        return view('sports.manage', compact('events', 'entries', 'matches', 'sportFilter'));
+        $volleyballSetsAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_volleyball_sets');
+        $volleyballSets = $volleyballSetsAvailable ? DB::table('competition_volleyball_sets')->whereIn('match_id', $matches->where('sport', 'volleyball')->pluck('match_id'))->orderBy('set_number')->get()->groupBy('match_id') : collect();
+        return view('sports.manage', compact('events', 'entries', 'matches', 'sportFilter', 'volleyballSets', 'volleyballSetsAvailable'));
     }
 
     public function create(Request $request)
     {
-        $staff = $this->staff();
+        $staff = $this->staff($request);
+        $sportFilter = $staff['role'] === 'Tabulator' ? $request->query('sport') : null;
+        if ($sportFilter !== null) {
+            abort_unless(in_array($sportFilter, ['basketball', 'volleyball', 'other'], true), 404);
+            $request->merge(['sport' => $sportFilter]);
+            if ($sportFilter !== 'other') $request->merge(['sport_label' => null]);
+        }
         $data = $this->validateMatch($request, false);
+        $data['status'] = 'ongoing';
         DB::transaction(function () use ($staff, $data) {
             $this->authorizeEvent($staff, $data['event_id']);
+            $this->validateSportsEvent($data['event_id']);
             $this->validateEntries($data);
             $data['version'] = 0;
             $data['created_at'] = now();
             $data['updated_at'] = now();
             return DB::table('sports_matches')->insertGetId($data);
         });
-        return redirect()->route('sports.index')->with('success', 'Match created.');
+        return redirect()->route('sports.index', $sportFilter ? ['sport' => $sportFilter] : [])->with('success', 'Match created.');
     }
 
     public function store(Request $request)
@@ -88,17 +99,27 @@ class SportsMatchController
 
     public function update(Request $request, $match)
     {
-        $staff = $this->staff();
+        $staff = $this->staff($request);
         $data = $this->validateMatch($request, true);
-        DB::transaction(function () use ($staff, $data, $match) {
+        $sets = $data['sport'] === 'volleyball' ? $this->validateVolleyballSets($request) : null;
+        if ($sets !== null) {
+            $last = end($sets);
+            $data['score_a'] = $last['score_a']; $data['score_b'] = $last['score_b']; $data['period'] = 'Set '.count($sets);
+        }
+        $data['status'] = 'completed';
+        DB::transaction(function () use ($staff, $data, $match, $sets) {
             $current = DB::table('sports_matches')->where('match_id', $match)->first();
             abort_unless($current, 404);
             $this->authorizeEvent($staff, $current->event_id);
+            $this->validateSportsEvent($current->event_id);
             if ($current->status === 'completed') {
                 throw ValidationException::withMessages(['status' => 'Completed matches cannot be updated.']);
             }
             if ((int) $data['event_id'] !== (int) $current->event_id) {
                 throw ValidationException::withMessages(['event_id' => 'The event cannot be changed.']);
+            }
+            if ($data['sport'] !== $current->sport || ($current->sport === 'other' && ($data['sport_label'] ?? null) !== $current->sport_label)) {
+                throw ValidationException::withMessages(['sport' => 'The sport of an existing match cannot be changed.']);
             }
             $this->validateEntries(['event_id' => $current->event_id, 'entry_a_id' => $current->entry_a_id, 'entry_b_id' => $current->entry_b_id]);
             $this->validateEntries($data);
@@ -111,8 +132,27 @@ class SportsMatchController
             if (! $updated) {
                 throw ValidationException::withMessages(['version' => 'Match has changed; reload before saving.']);
             }
+            if ($sets !== null) foreach ($sets as $number => $scores) DB::table('competition_volleyball_sets')->insert(['match_id'=>$match, 'set_number'=>$number] + $scores);
         });
-        return redirect()->route('sports.index')->with('success', 'Match updated.');
+        $filter = $staff['role'] === 'Tabulator' ? ['sport' => $data['sport']] : [];
+        return redirect()->route('sports.index', $filter)->with('success', 'Match updated.');
+    }
+
+    private function validateVolleyballSets(Request $request): array
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('competition_volleyball_sets')) throw ValidationException::withMessages(['sets'=>'Volleyball set storage is unavailable. Contact the administrator.']);
+        $validated = $request->validate(['sets'=>'required|array|min:1|max:5', 'sets.*.a'=>'nullable|integer|min:0|max:4294967295', 'sets.*.b'=>'nullable|integer|min:0|max:4294967295']);
+        $sets = [];
+        foreach ($validated['sets'] as $number => $scores) {
+            if (!ctype_digit((string) $number) || (int) $number < 1 || (int) $number > 5 || !is_array($scores)) throw ValidationException::withMessages(['sets'=>'Choose valid sets numbered 1 to 5.']);
+            $a = $scores['a'] ?? null; $b = $scores['b'] ?? null;
+            if (($a === null || $a === '') && ($b === null || $b === '')) continue;
+            if ($a === null || $a === '' || $b === null || $b === '' || (int) $a === (int) $b) throw ValidationException::withMessages(['sets'=>'Each recorded set needs two different scores.']);
+            $sets[(int) $number] = ['score_a'=>(int) $a, 'score_b'=>(int) $b];
+        }
+        ksort($sets);
+        if (!$sets || array_keys($sets) !== range(1, count($sets))) throw ValidationException::withMessages(['sets'=>'Record at least one set in order, without gaps.']);
+        return $sets;
     }
 
     private function validateMatch(Request $request, bool $updating): array
@@ -126,9 +166,16 @@ class SportsMatchController
             'score_a' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'score_b' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'period' => ['nullable', 'string', 'max:100'],
-            'status' => ['required', Rule::in($updating ? ['scheduled', 'ongoing', 'completed'] : ['scheduled', 'ongoing'])],
             'version' => [$updating ? 'required' : 'prohibited', 'integer', 'min:0', 'max:4294967294'],
         ]);
+    }
+
+    private function validateSportsEvent($eventId): void
+    {
+        $event = DB::table('competitions')->where('event_id', $eventId)->lockForUpdate()->first();
+        if (!$event || strtolower(trim((string) $event->event_category)) !== 'sports') {
+            throw ValidationException::withMessages(['event_id' => 'Choose an event categorized as Sports.']);
+        }
     }
 
     private function validateEntries(array $data): void
