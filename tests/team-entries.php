@@ -19,9 +19,11 @@ if (DB::connection()->getDriverName() !== 'sqlite' || DB::connection()->getDatab
 Schema::create('users', function (Blueprint $t) { $t->increments('user_id'); $t->string('username'); $t->string('full_name'); $t->string('password_hash'); $t->string('status'); });
 Schema::create('access_roles', function (Blueprint $t) { $t->increments('role_id'); $t->string('role_name'); $t->boolean('is_active'); });
 Schema::create('user_access_roles', function (Blueprint $t) { $t->integer('user_id'); $t->integer('role_id'); $t->string('module_code'); });
-Schema::create('competitions', function (Blueprint $t) { $t->increments('event_id'); $t->string('event_name'); });
+Schema::create('competitions', function (Blueprint $t) { $t->increments('event_id'); $t->string('event_name'); $t->string('event_category')->default('Sports'); });
 Schema::create('competition_participants', function (Blueprint $t) { $t->increments('participant_id'); $t->string('first_name'); $t->string('last_name'); });
 Schema::create('competition_teams', function (Blueprint $t) { $t->increments('team_id'); $t->string('team_name'); });
+Schema::create('competition_pageant_categories', function (Blueprint $t) { $t->increments('id'); $t->integer('event_id'); $t->timestamp('closed_at')->nullable(); });
+Schema::create('competition_pageant_category_scores', function (Blueprint $t) { $t->increments('id'); $t->integer('category_id'); });
 Schema::create('competition_entries', function (Blueprint $t) {
  $t->increments('entry_id'); $t->unsignedInteger('event_id'); $t->unsignedInteger('participant_id')->nullable();
  $t->unsignedInteger('team_id')->nullable(); $t->string('entry_code',30); $t->string('status')->default('Registered');
@@ -94,6 +96,14 @@ $r=http('POST','/admin/team-entries',['event_id'=>1,'team_id'=>2,'entry_code'=>'
 check($r->getStatusCode()===422 && snapshot()===$before, 'individual code conflicts with team code in same event');
 $r=http('POST','/admin/entries',['event_id'=>1,'participant_id'=>2,'entry_code'=>'ALPHA','_token'=>$token],$admin);
 check($r->getStatusCode()===422 && snapshot()===$before, 'team code conflicts with individual code in same event');
+DB::table('competitions')->insert(['event_id'=>3,'event_name'=>'Pageant','event_category'=>'Pageant']);
+DB::table('competition_pageant_categories')->insert(['id'=>1,'event_id'=>3]);
+DB::table('competition_pageant_category_scores')->insert(['category_id'=>1]);
+$before=snapshot();
+$r=http('POST','/admin/entries',['event_id'=>3,'participant_id'=>1,'entry_code'=>'P1','_token'=>$token],$admin);
+check($r->getStatusCode()===422 && snapshot()===$before, 'admin cannot add pageant candidate after scoring begins');
+$r=http('POST','/admin/team-entries',['event_id'=>3,'team_id'=>1,'entry_code'=>'T1','_token'=>$token],$admin);
+check($r->getStatusCode()===422 && snapshot()===$before, 'admin cannot add pageant team after scoring begins');
 echo "\n$checks checks, $failures failures\n";
 exit($failures ? 1 : 0);
 

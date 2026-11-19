@@ -17,6 +17,8 @@ class PageantCategoryController
         $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
         abort_unless($item, 404);
         $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
+        $judgeIds = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->orderBy('id')->pluck('id');
+        $entryIds = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->orderBy('e.entry_id')->pluck('e.entry_id');
         $scores = DB::table('competition_pageant_category_scores as s')
             ->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')
             ->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')
@@ -24,19 +26,27 @@ class PageantCategoryController
             ->where('s.category_id', $category)->where('j.event_id', $item->event_id)->whereNull('j.deleted_at')
             ->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
             ->get(['s.judge_id', 's.entry_id', 's.score']);
-        return response()->json(['current' => (int) $current === $category, 'scores' => $scores])->header('Cache-Control', 'no-store, private');
+        $locksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks');
+        $lockedJudges = $locksAvailable ? DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->whereIn('judge_id', $judgeIds)->pluck('judge_id') : collect();
+        return response()->json(['current' => (int) $current === $category, 'scores' => $scores, 'judge_ids'=>$judgeIds, 'entry_ids'=>$entryIds, 'locks_available'=>$locksAvailable, 'locked_judge_ids'=>$lockedJudges])->header('Cache-Control', 'no-store, private');
     }
 
     public function setup(Request $request, int $event)
     {
-        $data = $request->validate(['maximums'=>'required|array|size:4', 'maximums.*'=>'required|numeric|gt:0|max:99999.99|decimal:0,2']);
-        DB::transaction(function () use ($event, $data) {
+        DB::transaction(function () use ($event) {
             $pageant = DB::table('competitions')->where('event_id', $event)->lockForUpdate()->first();
             abort_unless($pageant && strtolower(trim($pageant->event_category)) === 'pageant', 404);
             if (DB::table('competition_pageant_categories')->where('event_id', $event)->exists()) throw ValidationException::withMessages(['maximums'=>'Categories have already been configured.']);
-            foreach (self::NAMES as $index => $name) DB::table('competition_pageant_categories')->insert(['event_id'=>$event, 'category_order'=>$index + 1, 'name'=>$name, 'maximum_score'=>array_values($data['maximums'])[$index], 'created_at'=>now(), 'updated_at'=>now()]);
+            if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_category_weights')) throw ValidationException::withMessages(['criteria'=>'Pageant criteria storage is unavailable. Contact the administrator.']);
+            $criteria = DB::table('competition_criteria')->where('event_id', $event)->orderBy('display_order')->orderBy('criterion_id')->lockForUpdate()->get();
+            if ($criteria->isEmpty() || $criteria->count() > 255 || abs((float) $criteria->sum('weight_percentage') - 100) > 0.000001) throw ValidationException::withMessages(['criteria'=>'Add pageant criteria whose weights total 100% before setting up categories.']);
+            foreach ($criteria as $index => $criterion) {
+                if (!is_numeric($criterion->maximum_score) || (float) $criterion->maximum_score <= 0 || !is_numeric($criterion->weight_percentage) || (float) $criterion->weight_percentage <= 0 || (float) $criterion->weight_percentage > 100 || mb_strlen($criterion->criterion_name) > 100) throw ValidationException::withMessages(['criteria'=>'Each criterion must have a valid name, weight and maximum score.']);
+                $id = DB::table('competition_pageant_categories')->insertGetId(['event_id'=>$event, 'category_order'=>$index + 1, 'name'=>$criterion->criterion_name, 'maximum_score'=>$criterion->maximum_score, 'created_at'=>now(), 'updated_at'=>now()]);
+                DB::table('competition_pageant_category_weights')->insert(['category_id'=>$id, 'criterion_id'=>$criterion->criterion_id, 'weight_percentage'=>$criterion->weight_percentage]);
+            }
         });
-        return back()->with('success', 'Pageant categories configured.');
+        return back()->with('success', 'Pageant categories created from the saved criteria.');
     }
 
     public function score(Request $request, int $category)
@@ -52,6 +62,7 @@ class PageantCategoryController
                 $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
                 $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
                 abort_unless($judge && (int) $judge->active_user_id === (int) $user->user_id, 403);
+                if (\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks') && DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->exists()) throw ValidationException::withMessages(['scores'=>'This score sheet is locked and cannot be edited.']);
                 $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
                 if ((int) $current !== $category) throw ValidationException::withMessages(['score'=>'Only the current open category accepts scores.']);
                 $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->pluck('e.entry_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
@@ -60,21 +71,70 @@ class PageantCategoryController
                 if (!$entries || $entries !== $submitted) throw ValidationException::withMessages(['scores'=>'The candidate list changed or scores are missing. Reload and enter every candidate score.']);
                 $existing = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->get();
                 if (!hash_equals(PageantScoreSheet::fingerprint($existing), $data['sheet_version'])) throw ValidationException::withMessages(['scores'=>'This score sheet changed since you opened it. Reload before saving.']);
+                if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_score_audit')) throw ValidationException::withMessages(['scores'=>'Score audit storage is unavailable. Contact the administrator before submitting.']);
                 foreach ($data['scores'] as $entryId => $value) {
                     if ((float) $value > (float) $item->maximum_score) throw ValidationException::withMessages(['scores.'.$entryId=>'Score exceeds the category maximum.']);
                     $previous = $existing->firstWhere('entry_id', $entryId);
                     if ($previous && (float) $previous->score === (float) $value) continue;
                     if ($previous) {
                         DB::table('competition_pageant_category_scores')->where('id', $previous->id)->update(['score'=>$value, 'recorded_by'=>$user->user_id, 'updated_at'=>now()]);
+                        $scoreId = $previous->id;
                     } else {
-                        DB::table('competition_pageant_category_scores')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'entry_id'=>$entryId, 'recorded_by'=>$user->user_id, 'score'=>$value, 'created_at'=>now(), 'updated_at'=>now()]);
+                        $scoreId = DB::table('competition_pageant_category_scores')->insertGetId(['category_id'=>$category, 'judge_id'=>$judge->id, 'entry_id'=>$entryId, 'recorded_by'=>$user->user_id, 'score'=>$value, 'created_at'=>now(), 'updated_at'=>now()]);
                     }
+                    DB::table('competition_pageant_score_audit')->insert(['score_id'=>$scoreId, 'previous_score'=>$previous->score ?? null, 'new_score'=>$value, 'changed_by'=>$user->user_id, 'changed_at'=>now()]);
                 }
             });
         } catch (UniqueConstraintViolationException $e) {
             throw ValidationException::withMessages(['scores'=>'The score sheet changed while saving. Reload and try again.']);
         }
         return back()->with('success', 'All candidate scores saved. You can edit them until the administrator closes this category.');
+    }
+
+    public function lockSheet(Request $request, int $category)
+    {
+        $user = $request->attributes->get('staffUser');
+        abort_unless($user && $user->role === 'Tabulator', 403);
+        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'sheet_version'=>'required|string|size:64']);
+        DB::transaction(function () use ($category, $data, $user) {
+            if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks')) throw ValidationException::withMessages(['scores'=>'Score sheet lock storage is unavailable.']);
+            $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
+            abort_unless($item, 404);
+            DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
+            $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
+            $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($judge && (int) $judge->active_user_id === (int) $user->user_id, 403);
+            $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
+            if ((int) $current !== $category || DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->exists()) throw ValidationException::withMessages(['scores'=>'Only an unlocked sheet in the current category can be locked.']);
+            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->pluck('e.entry_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $scores = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->get();
+            $scored = $scores->pluck('entry_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            if (!$entries || $entries !== $scored || !hash_equals(PageantScoreSheet::fingerprint($scores), $data['sheet_version'])) throw ValidationException::withMessages(['scores'=>'Save and review every current candidate score before locking. Reload if the sheet changed.']);
+            foreach ($scores as $score) if (!is_numeric($score->score) || (float) $score->score < 0 || (float) $score->score > (float) $item->maximum_score) throw ValidationException::withMessages(['scores'=>'The sheet contains an invalid score.']);
+            DB::table('competition_pageant_sheet_locks')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'locked_by'=>$user->user_id, 'locked_at'=>now()]);
+        });
+        return back()->with('success', 'Score sheet locked. The administrator can review the category.');
+    }
+
+    public function unlockSheet(Request $request, int $category)
+    {
+        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'reason'=>'required|string|max:1000']);
+        DB::transaction(function () use ($request, $category, $data) {
+            foreach (['competition_pageant_sheet_locks','competition_pageant_sheet_unlocks'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['reason'=>'Sheet unlock history is unavailable.']);
+            $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
+            abort_unless($item, 404);
+            DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
+            $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
+            $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
+            if ((int) $current !== $category) throw ValidationException::withMessages(['reason'=>'Only sheets in the current category can be unlocked.']);
+            $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
+            abort_unless($judge, 404);
+            $lock = DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->first();
+            if (!$lock) throw ValidationException::withMessages(['reason'=>'This score sheet is not locked.']);
+            DB::table('competition_pageant_sheet_unlocks')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'previously_locked_by'=>$lock->locked_by, 'previously_locked_at'=>$lock->locked_at, 'unlocked_by'=>$request->session()->get('admin_id'), 'unlocked_at'=>now(), 'reason'=>$data['reason']]);
+            DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->delete();
+        });
+        return back()->with('success', 'Score sheet unlocked for correction.');
     }
 
     public function close(Request $request, int $category)
@@ -86,10 +146,17 @@ class PageantCategoryController
             $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
             $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
             if ((int) $current !== $category) throw ValidationException::withMessages(['category'=>'Only the current category can be saved.']);
-            $judges = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->pluck('id');
-            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->pluck('e.entry_id');
-            $count = DB::table('competition_pageant_category_scores')->where('category_id', $category)->whereIn('judge_id', $judges)->whereIn('entry_id', $entries)->count();
+            foreach (['competition_pageant_category_rosters', 'competition_pageant_category_roster_judges', 'competition_pageant_category_roster_entries'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['category'=>'Category roster storage is unavailable. Contact the administrator.']);
+            $judges = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->get(['id', 'label']);
+            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->get(['e.entry_id', 'e.entry_code', 'p.first_name', 'p.last_name']);
+            $recorded = DB::table('competition_pageant_category_scores')->where('category_id', $category)->lockForUpdate()->get(['judge_id', 'entry_id', 'score']);
+            foreach ($recorded as $score) if (!is_numeric($score->score) || (float) $score->score < 0 || (float) $score->score > (float) $item->maximum_score) throw ValidationException::withMessages(['category'=>'Recorded scores contain an invalid value. Review them before saving.']);
+            $count = $recorded->whereIn('judge_id', $judges->pluck('id'))->whereIn('entry_id', $entries->pluck('entry_id'))->count();
             if ($judges->isEmpty() || $entries->isEmpty() || $count !== $judges->count() * $entries->count()) throw ValidationException::withMessages(['category'=>'Every active judge must have a score for every registered student candidate.']);
+            if ($recorded->count() !== $count) throw ValidationException::withMessages(['category'=>'Some recorded scores do not match the current judge or candidate list. Review them before saving.']);
+            DB::table('competition_pageant_category_rosters')->insert(['category_id'=>$category, 'captured_at'=>now()]);
+            foreach ($judges as $judge) DB::table('competition_pageant_category_roster_judges')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'label'=>$judge->label]);
+            foreach ($entries as $entry) DB::table('competition_pageant_category_roster_entries')->insert(['category_id'=>$category, 'entry_id'=>$entry->entry_id, 'entry_code'=>$entry->entry_code, 'first_name'=>$entry->first_name, 'last_name'=>$entry->last_name]);
             DB::table('competition_pageant_categories')->where('id', $category)->update(['closed_at'=>now(), 'closed_by'=>$request->session()->get('admin_id'), 'updated_at'=>now()]);
         });
         return back()->with('success', 'Category saved. The next category is now open.');

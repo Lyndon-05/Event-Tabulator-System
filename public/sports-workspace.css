@@ -1,5 +1,19 @@
 /* Sports forms within the shared administrator workspace. */
 .sports-content { max-width: 1200px; }
+.assignment-workspace { display: grid; gap: 1.5rem; }
+.assignment-workspace .assignment-section-nav { display: flex; flex-wrap: wrap; gap: .75rem; }
+.assignment-workspace .assignment-section-nav a { min-height: 44px; }
+.assignment-workspace .sports-content { width: 100%; }
+.assignment-workspace .sports-content > .panel { padding: clamp(1.25rem, 2.5vw, 1.75rem); }
+.assignment-workspace .sports-content .form-grid { gap: 1.25rem; margin-top: 1.5rem; }
+.assignment-workspace .sports-content .form-grid label { gap: .5rem; line-height: 1.45; }
+.assignment-workspace .sports-content .form-grid .form-actions { margin-top: .25rem; }
+.assignment-workspace .sports-content .section-heading { margin: 2.25rem 0 1.1rem; }
+.assignment-workspace .sports-content .match-list { display: grid; gap: .85rem; }
+.assignment-workspace .sports-content .assignment { align-items: center; margin: 0; }
+.assignment-workspace .sports-content .assignment h3 { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+.assignment-workspace .sports-content .assignment p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+@media (max-width: 700px) { .assignment-workspace { gap: 1.1rem; } .assignment-workspace .sports-content .form-grid { gap: 1rem; } .assignment-workspace .sports-content .assignment { align-items: stretch; } }
 .sports-content .panel { background: #fefefe; border: 1px solid #dce3eb; border-radius: 1rem; padding: 1.4rem; box-shadow: 0 5px 20px #2521a90a; margin-bottom: 1.25rem; }
 .sports-content h2 { margin: 0 0 .5rem; color: #2521a9; font-size: 1.35rem; }
 .sports-content h3 { margin: 0 0 .5rem; color: #2521a9; font-size: 1.05rem; }

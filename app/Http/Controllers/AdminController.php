@@ -15,6 +15,14 @@ class AdminController
     public function index(string $page)
     {
         if ($page === 'judges') return redirect()->route('admin.pageant-panel.index');
+        if ($page === 'criteria') {
+            $names = \App\Support\PageantNames::LABELS;
+            $selected = request()->query('pageant', 'mr-ms-adfc');
+            abort_unless(is_string($selected) && isset($names[$selected]), 404);
+            $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->orderBy('event_name')->get();
+            $criteria = DB::table('competition_criteria as c')->join('competitions as e','e.event_id','=','c.event_id')->whereIn('c.event_id', $events->pluck('event_id'))->select('c.*','e.event_name')->orderBy('c.display_order')->orderBy('c.criterion_id')->get();
+            return view('admin.criteria', compact('events','criteria','names','selected'));
+        }
         if ($page === 'scores') {
             $scores = DB::table('competition_scores as s')
                 ->join('competition_entries as en', 'en.entry_id', '=', 's.entry_id')
@@ -146,7 +154,12 @@ class AdminController
                 DB::table('competition_team_members')->insert($data + ['record_uuid'=>$uuid]); break;
             case 'entries':
                 $data=$request->validate(['event_id'=>'required|exists:competitions,event_id','participant_id'=>['required','exists:competition_participants,participant_id',Rule::unique('competition_entries','participant_id')->where('event_id',$request->input('event_id'))], 'entry_code'=>['required','string','max:30',Rule::unique('competition_entries','entry_code')->where('event_id',$request->input('event_id'))]]);
-                DB::table('competition_entries')->insert($data + ['record_uuid'=>$uuid]); break;
+                DB::transaction(function () use ($data, $uuid) {
+                    $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
+                    abort_unless($event, 404);
+                    \App\Support\PageantRosterGuard::assertRegistrationAllowed($event);
+                    DB::table('competition_entries')->insert($data + ['record_uuid'=>$uuid]);
+                }); break;
             case 'team-entries':
                 $data = $request->validate([
                     'event_id' => 'required|exists:competitions,event_id',
@@ -156,7 +169,12 @@ class AdminController
                 ]);
                 unset($data['participant_id']);
                 try {
-                    DB::table('competition_entries')->insert($data + ['participant_id' => null, 'record_uuid' => $uuid]);
+                    DB::transaction(function () use ($data, $uuid) {
+                        $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
+                        abort_unless($event, 404);
+                        \App\Support\PageantRosterGuard::assertRegistrationAllowed($event);
+                        DB::table('competition_entries')->insert($data + ['participant_id' => null, 'record_uuid' => $uuid]);
+                    });
                 } catch (UniqueConstraintViolationException $e) {
                     $errors = [];
                     if (DB::table('competition_entries')->where('event_id', $data['event_id'])->where('team_id', $data['team_id'])->exists()) {
@@ -177,8 +195,14 @@ class AdminController
                 DB::table('competition_judges')->insert($data + ['record_uuid'=>$uuid]); break;
             case 'criteria':
                 $data=$this->criteriaData($request);
-                DB::table('competition_criteria')->insert($data + ['record_uuid'=>$uuid]); break;
+                DB::transaction(function () use ($data, $uuid, $request) {
+                    if ($request->has('_pageant')) \App\Support\PageantSelection::lock((string) $request->input('_pageant'), $data['event_id']);
+                    $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
+                    if ($event && strtolower(trim((string) $event->event_category)) === 'pageant' && Schema::hasTable('competition_pageant_categories') && DB::table('competition_pageant_categories')->where('event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['event_id'=>'Pageant categories are already configured; new criteria cannot be added.']);
+                    DB::table('competition_criteria')->insert($data + ['record_uuid'=>$uuid]);
+                }); break;
         }
+        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant')])->with('success', 'Record saved successfully.');
         return back()->with('success', 'Record saved successfully.');
     }
 
@@ -196,10 +220,23 @@ class AdminController
             throw ValidationException::withMessages(['criterion_name'=>'Criteria with recorded scores cannot be edited.']);
         }
         $schedule = $resource === 'events' ? $this->scheduleData($request) : null;
-        DB::transaction(function () use ($table, $key, $id, $data, $resource, $schedule) {
+        DB::transaction(function () use ($table, $key, $id, $data, $resource, $schedule, $request) {
+            if ($resource === 'criteria') {
+                $original = DB::table('competition_criteria')->where('criterion_id', $id)->first();
+                if ($request->has('_pageant')) {
+                    $selectedEvent = \App\Support\PageantSelection::lock((string) $request->input('_pageant'), $data['event_id']);
+                    if ((int) $original->event_id !== (int) $selectedEvent->event_id) throw ValidationException::withMessages(['event_id'=>'A criterion cannot be moved to another pageant.']);
+                }
+                $eventIds = array_unique([(int) $original->event_id, (int) $data['event_id']]); sort($eventIds);
+                DB::table('competitions')->whereIn('event_id', $eventIds)->orderBy('event_id')->lockForUpdate()->get();
+                if (Schema::hasTable('competition_pageant_category_weights') && DB::table('competition_pageant_category_weights')->where('criterion_id', $id)->exists()) throw ValidationException::withMessages(['criterion_name'=>'This criterion is already used by a pageant category and cannot be edited.']);
+                $target = DB::table('competitions')->where('event_id', $data['event_id'])->first();
+                if ($target && strtolower(trim((string) $target->event_category)) === 'pageant' && Schema::hasTable('competition_pageant_categories') && DB::table('competition_pageant_categories')->where('event_id', $target->event_id)->exists()) throw ValidationException::withMessages(['event_id'=>'Pageant categories are already configured; criteria cannot be moved into this event.']);
+            }
             DB::table($table)->where($key,$id)->update($data);
             if ($resource === 'events' && $schedule !== null) DB::table('competition_event_schedules')->updateOrInsert(['event_id'=>$id], $schedule);
         });
+        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant')])->with('success','Record updated successfully.');
         return back()->with('success','Record updated successfully.');
     }
 

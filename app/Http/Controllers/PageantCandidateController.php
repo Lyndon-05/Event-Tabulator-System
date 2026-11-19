@@ -21,6 +21,7 @@ class PageantCandidateController
             DB::transaction(function () use ($event, $data) {
                 $pageant = DB::table('competitions')->where('event_id', $event)->lockForUpdate()->first();
                 abort_unless($pageant && strtolower(trim($pageant->event_category)) === 'pageant', 404);
+                \App\Support\PageantRosterGuard::assertRegistrationAllowed($pageant);
                 $participant = DB::table('competition_participants')->where('participant_id', $data['participant_id'])->lockForUpdate()->first();
                 if (!$participant || $participant->status !== 'Active' || !$participant->student_id || !DB::table('enrollments')->where('student_id', $participant->student_id)->where('enrollment_status', 'Confirmed')->exists()) {
                     throw ValidationException::withMessages(['participant_id' => 'Choose an active participant linked to a student with a confirmed enrollment.']);

@@ -40,12 +40,16 @@ Route::middleware(\App\Http\Middleware\PageantManager::class)->group(function ()
     Route::post('/pageant-management/pairs/{pair}/activate', [\App\Http\Controllers\PageantPairController::class, 'activate'])->whereNumber('pair')->name('pageant.pairs.activate');
 });
 Route::middleware(\App\Http\Middleware\Organizer::class)->group(function () {
+    Route::get('/staff/pageant-criteria', [\App\Http\Controllers\OrganizerCriteriaController::class, 'index'])->name('organizer.criteria.index');
+    Route::post('/staff/pageant-criteria', [\App\Http\Controllers\OrganizerCriteriaController::class, 'store'])->name('organizer.criteria.store');
+    Route::put('/staff/pageant-criteria/{id}', [\App\Http\Controllers\OrganizerCriteriaController::class, 'update'])->whereNumber('id')->name('organizer.criteria.update');
     Route::get('/staff/pageant-overview', [\App\Http\Controllers\OrganizerPageantOverviewController::class, 'index'])->name('organizer.pageants.index');
     Route::post('/staff/pageants/{event}/candidates', [\App\Http\Controllers\PageantCandidateController::class, 'store'])->whereNumber('event')->name('organizer.pageants.candidates.store');
     Route::post('/staff/events', [\App\Http\Controllers\OrganizerEventController::class, 'store'])->name('organizer.events.store');
     Route::put('/staff/events/{id}', [\App\Http\Controllers\OrganizerEventController::class, 'update'])->whereNumber('id')->name('organizer.events.update');
 });
 Route::middleware(SportsStaff::class)->group(function () {
+    Route::post('/staff/pageant-categories/{category}/lock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'lockSheet'])->whereNumber('category')->name('pageant.category.lock-sheet');
     Route::post('/staff/pageant-categories/{category}/score', [\App\Http\Controllers\PageantCategoryController::class, 'score'])->whereNumber('category')->name('pageant.category.score');
     Route::post('/staff/pageants/rounds/{round}/scores', [\App\Http\Controllers\PageantScoreController::class, 'store'])->whereNumber('round')->name('pageant.scores.store');
     Route::get('/staff/pageants', [\App\Http\Controllers\TabulatorPageantController::class, 'index'])->name('tabulator.pageants');
@@ -54,6 +58,10 @@ Route::middleware(SportsStaff::class)->group(function () {
     Route::put('/staff/sports/{match}', [SportsMatchController::class, 'update'])->whereNumber('match')->name('sports.update');
 });
 Route::middleware(Administrator::class)->group(function () {
+    Route::get('/admin/pageants/{event}/weighted-totals', [\App\Http\Controllers\PageantWeightedTotalsController::class, 'show'])->whereNumber('event')->name('admin.pageant.weighted-totals');
+    Route::post('/admin/pageant-categories/{category}/unlock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'unlockSheet'])->whereNumber('category')->name('admin.pageant.categories.unlock-sheet');
+    Route::get('/admin/pageant-categories/{category}/summary', [\App\Http\Controllers\PageantCategorySummaryController::class, 'show'])->whereNumber('category')->name('admin.pageant.categories.summary');
+    Route::get('/admin/pageants/{event}/score-report', [\App\Http\Controllers\PageantScoreReportController::class, 'show'])->whereNumber('event')->name('admin.pageant.report');
     Route::get('/admin/pageant-categories/{category}/live-scores', [\App\Http\Controllers\PageantCategoryController::class, 'liveScores'])->whereNumber('category')->name('admin.pageant.categories.live-scores');
     Route::post('/admin/pageant-events/{event}/categories', [\App\Http\Controllers\PageantCategoryController::class, 'setup'])->whereNumber('event')->name('admin.pageant.categories.setup');
     Route::post('/admin/pageant-categories/{category}/close', [\App\Http\Controllers\PageantCategoryController::class, 'close'])->whereNumber('category')->name('admin.pageant.categories.close');

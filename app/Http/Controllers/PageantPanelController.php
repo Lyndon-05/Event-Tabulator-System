@@ -10,9 +10,12 @@ use Illuminate\Validation\ValidationException;
 
 class PageantPanelController
 {
-    public function index()
+    public function index(Request $request)
     {
-        $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->orderBy('event_name')->get();
+        $names = \App\Support\PageantNames::LABELS;
+        $selected = $request->query('pageant', 'mr-ms-adfc');
+        abort_unless(is_string($selected) && isset($names[$selected]), 404);
+        $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->orderBy('event_name')->get();
         $judges = DB::table('competition_pageant_panel_judges as j')->join('competitions as e', 'e.event_id', '=', 'j.event_id')->join('users as p', 'p.user_id', '=', 'j.primary_user_id')->join('users as b', 'b.user_id', '=', 'j.backup_user_id')->whereNull('j.deleted_at')->select('j.*', 'e.event_name', 'p.full_name as primary_name', 'b.full_name as backup_name')->orderBy('e.event_name')->orderBy('j.label')->get();
         $tabulators = EventRoles::users('Tabulator')->orderBy('u.full_name')->get(['u.user_id', 'u.full_name']);
         $categories = DB::table('competition_pageant_categories')->orderBy('category_order')->get();
@@ -20,16 +23,25 @@ class PageantPanelController
             ->whereIn('e.event_id', $events->pluck('event_id'))->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
             ->select('e.entry_id', 'e.event_id', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->get();
         $scores = DB::table('competition_pageant_category_scores as s')->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->select('s.*', 'j.label as judge_label', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->orderBy('j.label')->get();
-        return view('admin.pageant-panel', compact('events', 'judges', 'tabulators', 'categories', 'scores', 'candidates'));
+        $sheetLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks');
+        $sheetUnlocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_unlocks');
+        $sheetLocks = $sheetLocksAvailable ? DB::table('competition_pageant_sheet_locks')->get() : collect();
+        $judges = $judges->whereIn('event_id', $events->pluck('event_id'));
+        return view('admin.pageant-panel', compact('events', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names'));
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        $selected = $request->query('pageant');
+        abort_unless(is_string($selected) && isset(\App\Support\PageantNames::LABELS[$selected]), 404);
         try {
-            DB::transaction(function () use ($data) {
+            DB::transaction(function () use ($data, $selected) {
                 $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                 abort_unless($event && strtolower(trim($event->event_category)) === 'pageant', 404);
+                if (!in_array(strtolower(trim($event->event_name)), \App\Support\PageantNames::matches($selected), true)) throw ValidationException::withMessages(['event_id'=>'The selected event does not match the pageant tab.']);
+                $matches = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->count();
+                if ($matches !== 1) throw ValidationException::withMessages(['event_id'=>'This pageant must match exactly one event before adding judges.']);
                 if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be added after scoring begins.']);
                 $this->checkTabulators($data);
                 DB::table('competition_pageant_panel_judges')->insert($data + ['active_user_id'=>$data['primary_user_id'], 'created_at'=>now(), 'updated_at'=>now()]);

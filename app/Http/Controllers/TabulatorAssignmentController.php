@@ -21,7 +21,7 @@ class TabulatorAssignmentController
         $this->authorizeAdmin();
         $section = $request->query('section', 'pageant');
         abort_unless(is_string($section) && in_array($section, ['pageant', 'sports', 'other'], true), 404);
-        if ($section === 'pageant') return app(PageantPanelController::class)->index();
+        if ($section === 'pageant') return app(PageantPanelController::class)->index($request);
         $events = DB::table('competitions')->where(function ($q) use ($section) {
             if ($section === 'sports') $q->whereRaw('LOWER(TRIM(event_category)) = ?', ['sports']);
             else $q->whereNull('event_category')->orWhereRaw('LOWER(TRIM(event_category)) NOT IN (?, ?)', ['sports', 'pageant']);

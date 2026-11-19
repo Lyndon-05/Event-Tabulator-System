@@ -1,3 +1,5 @@
+.staff-main .organizer-criteria-nav { display:flex; flex-wrap:wrap; gap:.75rem; margin-bottom:1.25rem; }
+.staff-main .organizer-criteria-nav a[aria-current="page"] { background:#2521a9; color:#fff; border-color:#2521a9; }
 /* Space form actions without affecting navigation, password toggles, or score controls. */
 :is(.staff-main, .content, .event-detail-inner) form > :is(.form-actions, .admin-form-actions) {
   display: flex;

@@ -1,4 +1,4 @@
-@props(['user', 'title', 'active' => 'workspace'])
+@props(['user', 'title', 'active' => 'workspace', 'activePageant' => null])
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ $title }} | ADFC Event Tabulation</title>
@@ -18,14 +18,14 @@
     <span class="staff-nav-label">YOUR WORKSPACE</span>
     @if($user->role === 'Tabulator')
     <span class="staff-nav-label">PAGEANT</span>
-    @foreach(['miss-sports' => 'Miss Sports', 'mr-and-ms-asian' => 'Mr. and Ms. Asian', 'queen-of-asian' => 'Queen of Asian'] as $pageantValue => $pageantLabel)
-    <a class="staff-nav-link {{ $active === 'pageants' && request('pageant') === $pageantValue ? 'active' : '' }}" href="{{ route('tabulator.pageants', ['pageant' => $pageantValue]) }}" @if($active === 'pageants' && request('pageant') === $pageantValue) aria-current="page" @endif>{{ $pageantLabel }}</a>
+    @foreach(\App\Support\PageantNames::LABELS as $pageantValue => $pageantLabel)
+    <a class="staff-nav-link {{ $active === 'pageants' && ($activePageant ?? request('pageant')) === $pageantValue ? 'active' : '' }}" href="{{ route('tabulator.pageants', ['pageant' => $pageantValue]) }}" @if($active === 'pageants' && ($activePageant ?? request('pageant')) === $pageantValue) aria-current="page" @endif>{{ $pageantLabel }}</a>
     @endforeach
     <span class="staff-nav-label">SPORTS</span>
     @foreach(['basketball' => 'Basketball', 'volleyball' => 'Volleyball', 'other' => 'Other sports'] as $sportValue => $sportLabel)
     <a class="staff-nav-link {{ $active === 'sports' && request('sport') === $sportValue ? 'active' : '' }}" href="{{ route('sports.index', ['sport' => $sportValue]) }}" @if($active === 'sports' && request('sport') === $sportValue) aria-current="page" @endif>{{ $sportLabel }}</a>
     @endforeach
-    @else<a class="staff-nav-link {{ $active === 'workspace' ? 'active' : '' }}" href="{{ route('staff.workspace') }}" @if($active === 'workspace') aria-current="page" @endif>Overview</a>@if($user->role === 'Event Organizer')<a class="staff-nav-link {{ $active === 'organizer-pageants' ? 'active' : '' }}" href="{{ route('organizer.pageants.index') }}" @if($active === 'organizer-pageants') aria-current="page" @endif>Pageant overview</a>@endif @endif
+    @else<a class="staff-nav-link {{ $active === 'workspace' ? 'active' : '' }}" href="{{ route('staff.workspace') }}" @if($active === 'workspace') aria-current="page" @endif>Overview</a>@if($user->role === 'Event Organizer')<span class="staff-nav-label">PAGEANTS</span><a class="staff-nav-link {{ $active === 'organizer-pageants' ? 'active' : '' }}" href="{{ route('organizer.pageants.index') }}" @if($active === 'organizer-pageants') aria-current="page" @endif>Pageant overview</a><a class="staff-nav-link {{ $active === 'organizer-criteria' ? 'active' : '' }}" href="{{ route('organizer.criteria.index') }}" @if($active === 'organizer-criteria') aria-current="page" @endif>Criteria</a>@endif @endif
     <a class="staff-nav-link {{ $active === 'events' ? 'active' : '' }}" href="{{ route('staff.events.index') }}" @if($active === 'events') aria-current="page" @endif>Published events</a>
 </nav><main id="main-content" class="staff-main" tabindex="-1">{{ $slot }}<footer class="staff-footer">© {{ date('Y') }} Asian Development Foundation College</footer></main></div>
 </body></html>

@@ -1,0 +1,14 @@
+const fs = require('fs'), vm = require('vm'), assert = require('assert');
+const listeners = {};
+const input = {value:'10',addEventListener:(name,fn)=>{listeners[name]=fn;}};
+const button = {disabled:false}, help = {textContent:''};
+let lockSubmit;
+const lock = {dataset:{pageantLockForm:'1-2'},querySelector:selector=>selector.startsWith('button')?button:help,addEventListener:(_,fn)=>{lockSubmit=fn;}};
+const form = {dataset:{pageantScoreForm:'1-2'},querySelectorAll:()=>[input]};
+let ready;
+const document = {addEventListener:(_,fn)=>{ready=fn;},querySelectorAll:selector=>selector.includes('score-form')?[form]:[lock]};
+vm.runInNewContext(fs.readFileSync('public/pageant-sheet-guard.js','utf8'),{document}); ready();
+assert.equal(button.disabled,false); input.value='11'; listeners.input(); assert.equal(button.disabled,true);
+let blocked=false; lockSubmit({preventDefault:()=>{blocked=true;}}); assert.equal(blocked,true);
+input.value='10'; listeners.input(); assert.equal(button.disabled,true);
+console.log('PASS unsaved sheet changes block locking');
