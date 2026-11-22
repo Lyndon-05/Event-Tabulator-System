@@ -30,7 +30,6 @@
                     <strong>Choose your role</strong>
                     <a href="{{ route('login') }}">Administrator <span aria-hidden="true">→</span></a>
                     <a href="{{ route('staff.login', 'organizer') }}">Event Organizer <span aria-hidden="true">→</span></a>
-                    <a href="{{ route('staff.login', 'judge') }}">Judge <span aria-hidden="true">→</span></a>
                     <a href="{{ route('staff.login', 'tabulator') }}">Tabulator <span aria-hidden="true">→</span></a>
                 </nav>
             </details>

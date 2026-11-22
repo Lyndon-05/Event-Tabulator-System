@@ -1,0 +1,24 @@
+.rankings-actions{display:grid;gap:12px;margin-bottom:24px}
+.rankings-disclosure{min-width:0;border:1px solid #dfe5f0;border-radius:14px;background:#fff;box-shadow:0 4px 18px #2521a90b}
+.rankings-disclosure>summary{display:flex;align-items:center;gap:14px;min-height:76px;padding:16px 20px;cursor:pointer;list-style:none;border-radius:14px}
+.rankings-disclosure>summary::-webkit-details-marker{display:none}
+.rankings-disclosure>summary:hover{background:#f8f8ff}
+.rankings-disclosure>summary:focus-visible{outline:3px solid #433fb1;outline-offset:2px}
+.rankings-icon{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:12px;background:#ecebfb;color:#2521a9}
+.rankings-icon svg,.rankings-chevron{width:20px;height:20px}
+.rankings-action-copy{display:grid;flex:1;min-width:0;gap:4px}
+.rankings-action-copy strong{color:#17233f;font-size:14px}
+.rankings-action-copy small{color:#536581;font-size:12px;line-height:1.5}
+.rankings-chevron{flex:none;color:#332eb1;transition:transform .2s ease}
+.rankings-disclosure[open] .rankings-chevron{transform:rotate(180deg)}
+.rankings-disclosure-content{padding:18px 20px 4px;border-top:1px solid #e5eaf2}
+.rankings-disclosure-content .card{margin-bottom:16px}
+.rankings-event{min-width:0;margin-top:22px;padding:18px;border:1px solid #e1e6ef;border-radius:12px;background:#fbfcff}
+.rankings-event-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.rankings-event-heading h3{margin:0;color:#17233f;font-size:16px;overflow-wrap:anywhere}
+.rankings-event-heading span{padding:5px 10px;border-radius:999px;background:#ecebfb;color:#332eb1;font-size:12px;font-weight:700}
+.rankings-event .table-wrap{border:1px solid #e5eaf2;border-radius:10px;background:#fff}
+.rankings-event td:first-child{font-weight:700;color:#2521a9}
+.rankings-event .record-card{background:#fff}
+@media(max-width:767px){.rankings-disclosure>summary{padding:14px}.rankings-disclosure-content{padding:14px 12px 0}.rankings-event{padding:14px}.rankings-event-heading{align-items:flex-start}}
+@media(prefers-reduced-motion:reduce){.rankings-chevron{transition:none}}
