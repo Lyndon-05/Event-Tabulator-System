@@ -31,6 +31,12 @@
                     status.textContent = 'The candidate or judge list has changed. Reload the page to review the current roster.';
                     return;
                 }
+                if (table.dataset.divisionAssignments !== undefined && JSON.stringify(JSON.parse(table.dataset.divisionAssignments).sort()) !== JSON.stringify((data.division_assignments || []).map(item => `${item.entry_id}:${item.division}`).sort())) {
+                    stopped = true; clearInterval(timer);
+                    if (close) close.disabled = true;
+                    status.textContent = 'Candidate divisions changed. Reload the page to review the score tables.';
+                    return;
+                }
                 const values = new Map(data.scores.map(score => [`${score.entry_id}:${score.judge_id}`, String(score.score)]));
                 table.querySelectorAll('[data-score-entry][data-score-judge]').forEach(cell => {
                     const value = values.get(`${cell.dataset.scoreEntry}:${cell.dataset.scoreJudge}`);

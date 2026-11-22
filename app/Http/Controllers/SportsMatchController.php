@@ -118,6 +118,7 @@ class SportsMatchController
             if ((int) $data['event_id'] !== (int) $current->event_id) {
                 throw ValidationException::withMessages(['event_id' => 'The event cannot be changed.']);
             }
+            if ((int)$data['entry_a_id'] !== (int)$current->entry_a_id || (int)$data['entry_b_id'] !== (int)$current->entry_b_id) throw ValidationException::withMessages(['entry_a_id'=>'Match entries cannot be changed after creation.']);
             if ($data['sport'] !== $current->sport || ($current->sport === 'other' && ($data['sport_label'] ?? null) !== $current->sport_label)) {
                 throw ValidationException::withMessages(['sport' => 'The sport of an existing match cannot be changed.']);
             }
@@ -176,6 +177,7 @@ class SportsMatchController
         if (!$event || strtolower(trim((string) $event->event_category)) !== 'sports') {
             throw ValidationException::withMessages(['event_id' => 'Choose an event categorized as Sports.']);
         }
+        if (\Illuminate\Support\Facades\Schema::hasTable('sports_result_configs') && DB::table('sports_result_configs')->where('event_id',$eventId)->whereNotNull('confirmed_at')->exists()) throw ValidationException::withMessages(['event_id'=>'Results are confirmed; matches are locked.']);
     }
 
     private function validateEntries(array $data): void

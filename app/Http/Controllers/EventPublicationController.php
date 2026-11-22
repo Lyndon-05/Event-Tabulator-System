@@ -22,18 +22,18 @@ class EventPublicationController
             'publication_version' => ['required', 'integer', 'min:0'],
         ])['publication_version'];
 
-        $updated = DB::table('competitions')->where('event_id', $id)
-            ->where('publication_version', $version)
-            ->update([
-                'is_published' => $published,
-                'publication_version' => DB::raw('publication_version + 1'),
-            ]);
+        $updated = DB::transaction(function () use ($id, $published, $version) {
+            $record = DB::table('competitions')->where('event_id',$id)->lockForUpdate()->first();
+            abort_unless($record,404);
+            if ($published && \Illuminate\Support\Facades\Schema::hasTable('competition_event_archives') && DB::table('competition_event_archives')->where('event_id',$id)->exists()) return 0;
+            return DB::table('competitions')->where('event_id',$id)->where('publication_version',$version)->update(['is_published'=>$published,'publication_version'=>DB::raw('publication_version + 1')]);
+        });
 
         if (! $updated) {
             abort_unless(DB::table('competitions')->where('event_id', $id)->exists(), 404);
 
             return redirect()->route('page', 'events')->withErrors([
-                'publication_version' => 'Someone changed whether this event is public. Check its current status and try again.',
+                'publication_version' => 'The event is archived or its publication status changed. Review its current status and try again.',
             ]);
         }
 

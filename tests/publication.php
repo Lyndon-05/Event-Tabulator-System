@@ -24,6 +24,8 @@ Schema::create('competitions', function (Blueprint $t) {
     $t->text('description')->nullable(); $t->date('event_date')->nullable(); $t->string('status');
 });
 Schema::create('users', function (Blueprint $t) { $t->increments('user_id'); $t->string('role'); $t->string('status'); });
+(require dirname(__DIR__).'/database/migrations/2026_11_19_000011_create_competition_event_archives.php')->up();
+DB::table('users')->insert(['user_id'=>1,'role'=>'Administrator','status'=>'Active']);
 Schema::create('competition_participants', function (Blueprint $t) { $t->increments('participant_id'); $t->string('first_name'); $t->string('last_name'); });
 Schema::create('competition_teams', function (Blueprint $t) { $t->increments('team_id'); $t->string('team_name'); });
 Schema::create('competition_entries', function (Blueprint $t) { $t->increments('entry_id'); $t->integer('event_id'); $t->integer('participant_id')->nullable(); $t->integer('team_id')->nullable(); $t->string('entry_code'); });
@@ -85,6 +87,9 @@ foreach (['publish', 'withdraw'] as $action) {
     $after = DB::table('competitions')->where('event_id', 1)->first();
     check(in_array($response->getStatusCode(), [302, 401, 403, 419], true) && $before == $after, "anonymous $action denied without mutation");
 }
+$beforeDelete = DB::table('competitions')->count();
+$anonymousDelete = request($kernel,'DELETE','/admin/events/2/permanent',['confirmation'=>'Public Sentinel']);
+check(in_array($anonymousDelete->getStatusCode(),[302,401,403,419],true) && DB::table('competitions')->count()===$beforeDelete, 'anonymous permanent deletion denied');
 // Controller calls exercise state transitions; authorization is tested separately over HTTP.
 $controller = $app->make(\App\Http\Controllers\EventPublicationController::class);
 $makeRequest = function (int $version): Request {
@@ -106,5 +111,29 @@ check(request($kernel, 'GET', '/events/1')->getStatusCode() === 404 && !hasText(
 check(noStore($home), 'home sends Cache-Control: no-store');
 check(noStore($detail), 'public event detail sends Cache-Control: no-store');
 check(noStore($private), 'private event 404 sends Cache-Control: no-store');
+view()->share('adminUser',(object)['full_name'=>'Administrator']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
+$archiveView = view('admin.event-archive-list',['events'=>DB::table('competitions')->get(),'archivesAvailable'=>true,'archivedEventIds'=>[]])->render();
+check(str_contains($archiveView,'event-archive-panel') && str_contains($archiveView,'Permanent deletion') && str_contains($archiveView,'name="confirmation"') && str_contains($archiveView,'data-confirm-message'), 'compact archive interface retains deletion safeguards');
+$archive = new App\Http\Controllers\EventArchiveController();
+$session = app('session.store'); $session->start(); $session->put('admin_id',1);
+$archiveRequest = Request::create('/','POST'); $archiveRequest->setLaravelSession($session);
+$archive->archive($archiveRequest,2);
+check(!DB::table('competitions')->where('event_id',2)->value('is_published') && DB::table('competition_event_archives')->where('event_id',2)->exists(), 'archive withdraws event and retains records');
+check(request($kernel, 'GET', '/events/2')->getStatusCode()===404 && !hasText(request($kernel,'GET','/'),'Public Sentinel'), 'archived event is hidden from public views');
+$currentVersion = DB::table('competitions')->where('event_id',2)->value('publication_version');
+$controller->publish($makeRequest($currentVersion),2);
+check(!DB::table('competitions')->where('event_id',2)->value('is_published'), 'archived event cannot be published');
+$archive->restore(2);
+check(!DB::table('competition_event_archives')->where('event_id',2)->exists() && !DB::table('competitions')->where('event_id',2)->value('is_published'), 'restore keeps event unpublished');
+try { App\Support\EventDeletion::delete(2,'wrong'); check(false,'wrong deletion confirmation rejected'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competitions')->where('event_id',2)->exists(),'wrong deletion confirmation rejected'); }
+$controller->publish($makeRequest(DB::table('competitions')->where('event_id',2)->value('publication_version')),2);
+try { App\Support\EventDeletion::delete(2,'Public Sentinel'); check(false,'published deletion denied'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competitions')->where('event_id',2)->exists(),'published deletion denied'); }
+$controller->withdraw($makeRequest(DB::table('competitions')->where('event_id',2)->value('publication_version')),2);
+Schema::create('unrecognized_event_dependency', function (Blueprint $t) { $t->integer('event_id'); $t->foreign('event_id')->references('event_id')->on('competitions'); });
+DB::table('unrecognized_event_dependency')->insert(['event_id'=>2]);
+try { App\Support\EventDeletion::delete(2,'Public Sentinel'); check(false,'unknown dependency blocks deletion'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competition_entries')->where('event_id',2)->count()===2 && DB::table('competition_results')->count()===3, 'unknown dependency rolls back all deletion'); }
+DB::table('unrecognized_event_dependency')->delete();
+App\Support\EventDeletion::delete(2,'Public Sentinel');
+check(!DB::table('competitions')->where('event_id',2)->exists() && DB::table('competition_entries')->where('event_id',2)->count()===0 && DB::table('competition_participants')->count()===3 && DB::table('users')->count()===1, 'permanent deletion removes event records but keeps shared people');
 echo "\n$checks checks, $failures failures\n";
 exit($failures ? 1 : 0);

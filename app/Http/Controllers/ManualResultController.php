@@ -19,6 +19,7 @@ class ManualResultController
                 if (!$entry || $entry->status !== 'Registered' || (($entry->participant_id === null) === ($entry->team_id === null))) {
                     throw ValidationException::withMessages(['entry_id'=>'Choose a registered individual or team entry.']);
                 }
+                $this->assertSports($entry->event_id);
                 if (DB::table('competition_results')->where('entry_id', $entry->entry_id)->exists()) {
                     throw ValidationException::withMessages(['entry_id'=>'A result already exists for this entry.']);
                 }
@@ -36,6 +37,7 @@ class ManualResultController
             $result = DB::table('competition_results')->where('result_id', $id)->lockForUpdate()->first();
             abort_unless($result, 404);
             $entry = DB::table('competition_entries')->where('entry_id', $result->entry_id)->lockForUpdate()->first();
+            if ($entry) $this->assertSports($entry->event_id);
             if ($result->result_status !== 'Provisional' || !$entry || $entry->status !== 'Registered' || !$result->rank_position || (($entry->participant_id === null) === ($entry->team_id === null))) {
                 throw ValidationException::withMessages(['result'=>'Only a ranked provisional result for a registered entry can be finalized.']);
             }
@@ -52,6 +54,7 @@ class ManualResultController
                 $result = DB::table('competition_results')->where('result_id', $id)->lockForUpdate()->first();
                 abort_unless($result, 404);
                 $entry = DB::table('competition_entries')->where('entry_id', $result->entry_id)->lockForUpdate()->first();
+                if ($entry) $this->assertSports($entry->event_id);
                 if ($result->result_status !== 'Finalized' || !$entry || $entry->status !== 'Registered' || (($entry->participant_id === null) === ($entry->team_id === null))) {
                     throw ValidationException::withMessages(['points_awarded'=>'Points require a finalized result for a registered individual or team.']);
                 }
@@ -64,5 +67,13 @@ class ManualResultController
             throw ValidationException::withMessages(['points_awarded'=>'Points have already been awarded for this result.']);
         }
         return redirect()->route('page','rankings')->with('success','Points awarded. They may be public if the event is published.');
+    }
+
+    private function assertSports(int $event): void
+    {
+        if (!DB::table('competitions')->where('event_id', $event)->whereRaw('LOWER(TRIM(event_category)) = ?', ['sports'])->exists()) {
+            throw ValidationException::withMessages(['event'=>'Only Sports events can be managed in sports results.']);
+        }
+        if (\Illuminate\Support\Facades\Schema::hasTable('sports_result_configs') && DB::table('sports_result_configs')->where('event_id',$event)->exists()) throw ValidationException::withMessages(['event'=>'Use the configured automatic sports results workflow.']);
     }
 }

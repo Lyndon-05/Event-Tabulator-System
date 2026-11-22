@@ -40,6 +40,7 @@ Route::middleware(\App\Http\Middleware\PageantManager::class)->group(function ()
     Route::post('/pageant-management/pairs/{pair}/activate', [\App\Http\Controllers\PageantPairController::class, 'activate'])->whereNumber('pair')->name('pageant.pairs.activate');
 });
 Route::middleware(\App\Http\Middleware\Organizer::class)->group(function () {
+    Route::put('/staff/pageant-candidates/{entry}/profile', [\App\Http\Controllers\PageantCandidateProfileController::class, 'update'])->whereNumber('entry')->name('organizer.pageant-candidate.profile');
     Route::get('/staff/pageant-criteria', [\App\Http\Controllers\OrganizerCriteriaController::class, 'index'])->name('organizer.criteria.index');
     Route::post('/staff/pageant-criteria', [\App\Http\Controllers\OrganizerCriteriaController::class, 'store'])->name('organizer.criteria.store');
     Route::put('/staff/pageant-criteria/{id}', [\App\Http\Controllers\OrganizerCriteriaController::class, 'update'])->whereNumber('id')->name('organizer.criteria.update');
@@ -49,6 +50,7 @@ Route::middleware(\App\Http\Middleware\Organizer::class)->group(function () {
     Route::put('/staff/events/{id}', [\App\Http\Controllers\OrganizerEventController::class, 'update'])->whereNumber('id')->name('organizer.events.update');
 });
 Route::middleware(SportsStaff::class)->group(function () {
+    Route::get('/staff/pageant-judges/{judge}/current-category', [\App\Http\Controllers\TabulatorPageantController::class, 'currentCategory'])->whereNumber('judge')->name('tabulator.pageants.current-category');
     Route::post('/staff/pageant-categories/{category}/lock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'lockSheet'])->whereNumber('category')->name('pageant.category.lock-sheet');
     Route::post('/staff/pageant-categories/{category}/score', [\App\Http\Controllers\PageantCategoryController::class, 'score'])->whereNumber('category')->name('pageant.category.score');
     Route::post('/staff/pageants/rounds/{round}/scores', [\App\Http\Controllers\PageantScoreController::class, 'store'])->whereNumber('round')->name('pageant.scores.store');
@@ -58,6 +60,16 @@ Route::middleware(SportsStaff::class)->group(function () {
     Route::put('/staff/sports/{match}', [SportsMatchController::class, 'update'])->whereNumber('match')->name('sports.update');
 });
 Route::middleware(Administrator::class)->group(function () {
+    Route::delete('/admin/events/{id}/permanent', [\App\Http\Controllers\EventArchiveController::class, 'destroy'])->whereNumber('id')->name('admin.events.destroy-permanent');
+    Route::post('/admin/events/{id}/archive', [\App\Http\Controllers\EventArchiveController::class, 'archive'])->whereNumber('id')->name('admin.events.archive');
+    Route::post('/admin/events/{id}/restore', [\App\Http\Controllers\EventArchiveController::class, 'restore'])->whereNumber('id')->name('admin.events.restore');
+    Route::get('/admin/pageants/{event}/final-review', [\App\Http\Controllers\PageantFinalReviewController::class, 'show'])->whereNumber('event')->name('admin.pageant.final-review');
+    Route::get('/admin/pageants/{event}/top-six-report', [\App\Http\Controllers\PageantAdvancementController::class, 'report'])->whereNumber('event')->name('admin.pageant.top-six.report');
+    Route::get('/admin/pageants/{event}/top-six-preview', [\App\Http\Controllers\PageantAdvancementController::class, 'reportPreview'])->whereNumber('event')->name('admin.pageant.top-six.preview');
+    Route::get('/admin/pageants/{event}/top-six', [\App\Http\Controllers\PageantAdvancementController::class, 'show'])->whereNumber('event')->name('admin.pageant.top-six');
+    Route::post('/admin/pageants/{event}/top-six', [\App\Http\Controllers\PageantAdvancementController::class, 'store'])->whereNumber('event')->name('admin.pageant.top-six.store');
+    Route::put('/admin/pageant-candidates/{entry}/profile', [\App\Http\Controllers\PageantCandidateProfileController::class, 'update'])->whereNumber('entry')->name('admin.pageant-candidate.profile');
+    Route::post('/admin/pageants/{event}/divisions', [\App\Http\Controllers\PageantDivisionController::class, 'store'])->whereNumber('event')->name('admin.pageant.divisions.store');
     Route::get('/admin/pageants/{event}/weighted-totals', [\App\Http\Controllers\PageantWeightedTotalsController::class, 'show'])->whereNumber('event')->name('admin.pageant.weighted-totals');
     Route::post('/admin/pageant-categories/{category}/unlock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'unlockSheet'])->whereNumber('category')->name('admin.pageant.categories.unlock-sheet');
     Route::get('/admin/pageant-categories/{category}/summary', [\App\Http\Controllers\PageantCategorySummaryController::class, 'show'])->whereNumber('category')->name('admin.pageant.categories.summary');
@@ -84,6 +96,11 @@ Route::middleware(Administrator::class)->group(function () {
     Route::post('/admin/events/{id}/publish', [EventPublicationController::class, 'publish'])->whereNumber('id')->name('admin.events.publish');
     Route::post('/admin/events/{id}/withdraw', [EventPublicationController::class, 'withdraw'])->whereNumber('id')->name('admin.events.withdraw');
     Route::post('/admin/point-rules', [\App\Http\Controllers\PointRuleController::class, 'store'])->name('admin.point-rules.store');
+    Route::get('/admin/sports-results/{event}', [\App\Http\Controllers\SportsResultsController::class, 'show'])->whereNumber('event')->name('admin.sports-results.show');
+    Route::post('/admin/sports-results/{event}/configuration', [\App\Http\Controllers\SportsResultsController::class, 'configure'])->whereNumber('event')->name('admin.sports-results.configure');
+    Route::post('/admin/sports-results/{event}/placement', [\App\Http\Controllers\SportsResultsController::class, 'placement'])->whereNumber('event')->name('admin.sports-results.placement');
+    Route::delete('/admin/sports-results/{event}/placement/{match}', [\App\Http\Controllers\SportsResultsController::class, 'removePlacement'])->whereNumber('event')->whereNumber('match')->name('admin.sports-results.placement.remove');
+    Route::post('/admin/sports-results/{event}/confirm', [\App\Http\Controllers\SportsResultsController::class, 'confirm'])->whereNumber('event')->name('admin.sports-results.confirm');
     Route::post('/admin/results', [\App\Http\Controllers\ManualResultController::class, 'store'])->name('admin.results.store');
     Route::post('/admin/results/{id}/finalize', [\App\Http\Controllers\ManualResultController::class, 'finalize'])->whereNumber('id')->name('admin.results.finalize');
     Route::post('/admin/results/{id}/award', [\App\Http\Controllers\ManualResultController::class, 'award'])->whereNumber('id')->name('admin.results.award');

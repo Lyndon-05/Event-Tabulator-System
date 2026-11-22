@@ -18,17 +18,20 @@ class PageantCategoryController
         abort_unless($item, 404);
         $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
         $judgeIds = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->orderBy('id')->pluck('id');
-        $entryIds = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->orderBy('e.entry_id')->pluck('e.entry_id');
+        try { $eligible = \App\Support\PageantAdvancement::entries($item); } catch (ValidationException $exception) { $eligible = []; }
+        $entryIds = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->when($eligible !== null, fn ($q)=>$q->whereIn('e.entry_id',$eligible))->orderBy('e.entry_id')->pluck('e.entry_id');
         $scores = DB::table('competition_pageant_category_scores as s')
             ->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')
             ->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')
             ->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')
             ->where('s.category_id', $category)->where('j.event_id', $item->event_id)->whereNull('j.deleted_at')
-            ->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
+            ->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->whereIn('e.entry_id',$entryIds)
             ->get(['s.judge_id', 's.entry_id', 's.score']);
         $locksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks');
         $lockedJudges = $locksAvailable ? DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->whereIn('judge_id', $judgeIds)->pluck('judge_id') : collect();
-        return response()->json(['current' => (int) $current === $category, 'scores' => $scores, 'judge_ids'=>$judgeIds, 'entry_ids'=>$entryIds, 'locks_available'=>$locksAvailable, 'locked_judge_ids'=>$lockedJudges])->header('Cache-Control', 'no-store, private');
+        $divisionsAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_divisions');
+        $divisionAssignments = $divisionsAvailable ? DB::table('competition_pageant_divisions')->whereIn('entry_id', $entryIds)->get(['entry_id','division']) : collect();
+        return response()->json(['current' => (int) $current === $category, 'scores' => $scores, 'judge_ids'=>$judgeIds, 'entry_ids'=>$entryIds, 'locks_available'=>$locksAvailable, 'locked_judge_ids'=>$lockedJudges, 'division_assignments'=>$divisionAssignments])->header('Cache-Control', 'no-store, private');
     }
 
     public function setup(Request $request, int $event)
@@ -46,14 +49,16 @@ class PageantCategoryController
                 DB::table('competition_pageant_category_weights')->insert(['category_id'=>$id, 'criterion_id'=>$criterion->criterion_id, 'weight_percentage'=>$criterion->weight_percentage]);
             }
         });
-        return back()->with('success', 'Pageant categories created from the saved criteria.');
+        $name = DB::table('competitions')->where('event_id', $event)->value('event_name');
+        $key = \App\Support\PageantNames::editionKey((string) $name);
+        return $key ? redirect()->route('admin.pageant-panel.index', ['pageant'=>$key, 'event'=>$event])->with('success', 'Pageant categories created from the saved criteria.') : back()->with('success', 'Pageant categories created from the saved criteria.');
     }
 
     public function score(Request $request, int $category)
     {
         $user = $request->attributes->get('staffUser');
         abort_unless($user && $user->role === 'Tabulator', 403);
-        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'scores'=>'required|array|min:1', 'scores.*'=>'required|numeric|min:0|max:99999.99|decimal:0,2', 'sheet_version'=>'required|string|size:64']);
+        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'division'=>'nullable|in:Mr,Ms', 'scores'=>'required|array|min:1', 'scores.*'=>'required|numeric|min:0|max:99999.99|decimal:0,2', 'sheet_version'=>'required|string|size:64']);
         try {
             DB::transaction(function () use ($category, $data, $user) {
                 $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
@@ -62,14 +67,16 @@ class PageantCategoryController
                 $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
                 $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
                 abort_unless($judge && (int) $judge->active_user_id === (int) $user->user_id, 403);
+                $division = $this->divisionForEvent($item->event_id, $data['division'] ?? null);
+                if ($division !== null && DB::table('competition_pageant_division_sheet_locks')->where('category_id',$category)->where('judge_id',$judge->id)->where('division',$division)->exists()) throw ValidationException::withMessages(['scores'=>'This division score sheet is locked.']);
                 if (\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks') && DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->exists()) throw ValidationException::withMessages(['scores'=>'This score sheet is locked and cannot be edited.']);
                 $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
                 if ((int) $current !== $category) throw ValidationException::withMessages(['score'=>'Only the current open category accepts scores.']);
-                $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->pluck('e.entry_id')->map(fn ($id) => (string) $id)->sort()->values()->all();
+                $entries = $this->sheetEntries($item, $division);
                 $submitted = array_map('strval', array_keys($data['scores']));
                 sort($submitted);
                 if (!$entries || $entries !== $submitted) throw ValidationException::withMessages(['scores'=>'The candidate list changed or scores are missing. Reload and enter every candidate score.']);
-                $existing = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->get();
+                $existing = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->whereIn('entry_id',$entries)->lockForUpdate()->get();
                 if (!hash_equals(PageantScoreSheet::fingerprint($existing), $data['sheet_version'])) throw ValidationException::withMessages(['scores'=>'This score sheet changed since you opened it. Reload before saving.']);
                 if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_score_audit')) throw ValidationException::withMessages(['scores'=>'Score audit storage is unavailable. Contact the administrator before submitting.']);
                 foreach ($data['scores'] as $entryId => $value) {
@@ -95,7 +102,7 @@ class PageantCategoryController
     {
         $user = $request->attributes->get('staffUser');
         abort_unless($user && $user->role === 'Tabulator', 403);
-        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'sheet_version'=>'required|string|size:64']);
+        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'division'=>'nullable|in:Mr,Ms', 'sheet_version'=>'required|string|size:64']);
         DB::transaction(function () use ($category, $data, $user) {
             if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks')) throw ValidationException::withMessages(['scores'=>'Score sheet lock storage is unavailable.']);
             $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
@@ -104,23 +111,26 @@ class PageantCategoryController
             $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
             $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($judge && (int) $judge->active_user_id === (int) $user->user_id, 403);
+            $division = $this->divisionForEvent($item->event_id, $data['division'] ?? null);
             $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
             if ((int) $current !== $category || DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->exists()) throw ValidationException::withMessages(['scores'=>'Only an unlocked sheet in the current category can be locked.']);
-            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->pluck('e.entry_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-            $scores = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->get();
+            $entries = array_map('intval', $this->sheetEntries($item, $division)); sort($entries);
+            $scores = DB::table('competition_pageant_category_scores')->where('category_id', $category)->where('judge_id', $judge->id)->whereIn('entry_id',$entries)->lockForUpdate()->get();
             $scored = $scores->pluck('entry_id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             if (!$entries || $entries !== $scored || !hash_equals(PageantScoreSheet::fingerprint($scores), $data['sheet_version'])) throw ValidationException::withMessages(['scores'=>'Save and review every current candidate score before locking. Reload if the sheet changed.']);
             foreach ($scores as $score) if (!is_numeric($score->score) || (float) $score->score < 0 || (float) $score->score > (float) $item->maximum_score) throw ValidationException::withMessages(['scores'=>'The sheet contains an invalid score.']);
-            DB::table('competition_pageant_sheet_locks')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'locked_by'=>$user->user_id, 'locked_at'=>now()]);
+            if ($division !== null) {
+                if (DB::table('competition_pageant_division_sheet_locks')->where('category_id',$category)->where('judge_id',$judge->id)->where('division',$division)->exists()) throw ValidationException::withMessages(['scores'=>'This division sheet is already locked.']);
+                DB::table('competition_pageant_division_sheet_locks')->insert(['category_id'=>$category,'judge_id'=>$judge->id,'division'=>$division,'locked_by'=>$user->user_id,'locked_at'=>now()]);
+            } else DB::table('competition_pageant_sheet_locks')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'locked_by'=>$user->user_id, 'locked_at'=>now()]);
         });
         return back()->with('success', 'Score sheet locked. The administrator can review the category.');
     }
 
     public function unlockSheet(Request $request, int $category)
     {
-        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'reason'=>'required|string|max:1000']);
+        $data = $request->validate(['judge_id'=>'required|integer|min:1', 'division'=>'nullable|in:Mr,Ms', 'reason'=>'required|string|max:1000']);
         DB::transaction(function () use ($request, $category, $data) {
-            foreach (['competition_pageant_sheet_locks','competition_pageant_sheet_unlocks'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['reason'=>'Sheet unlock history is unavailable.']);
             $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
             abort_unless($item, 404);
             DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
@@ -129,12 +139,43 @@ class PageantCategoryController
             if ((int) $current !== $category) throw ValidationException::withMessages(['reason'=>'Only sheets in the current category can be unlocked.']);
             $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
             abort_unless($judge, 404);
-            $lock = DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->lockForUpdate()->first();
+            $legacyLock = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks') && DB::table('competition_pageant_sheet_locks')->where('category_id',$category)->where('judge_id',$judge->id)->exists();
+            $division = $legacyLock && empty($data['division']) ? null : $this->divisionForEvent($item->event_id, $data['division'] ?? null);
+            $lockTable = $division ? 'competition_pageant_division_sheet_locks' : 'competition_pageant_sheet_locks';
+            $historyTable = $division ? 'competition_pageant_division_unlocks' : 'competition_pageant_sheet_unlocks';
+            foreach ([$lockTable,$historyTable] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['reason'=>'Sheet unlock history is unavailable.']);
+            $lockQuery = DB::table($lockTable)->where('category_id', $category)->where('judge_id', $judge->id);
+            if ($division) $lockQuery->where('division', $division);
+            $lock = $lockQuery->lockForUpdate()->first();
             if (!$lock) throw ValidationException::withMessages(['reason'=>'This score sheet is not locked.']);
-            DB::table('competition_pageant_sheet_unlocks')->insert(['category_id'=>$category, 'judge_id'=>$judge->id, 'previously_locked_by'=>$lock->locked_by, 'previously_locked_at'=>$lock->locked_at, 'unlocked_by'=>$request->session()->get('admin_id'), 'unlocked_at'=>now(), 'reason'=>$data['reason']]);
-            DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->delete();
+            $history = ['category_id'=>$category, 'judge_id'=>$judge->id, 'previously_locked_by'=>$lock->locked_by, 'previously_locked_at'=>$lock->locked_at, 'unlocked_by'=>$request->session()->get('admin_id'), 'unlocked_at'=>now(), 'reason'=>$data['reason']];
+            if ($division) $history['division'] = $division;
+            DB::table($historyTable)->insert($history);
+            $lockQuery->delete();
         });
         return back()->with('success', 'Score sheet unlocked for correction.');
+    }
+
+    private function divisionForEvent(int $eventId, ?string $division): ?string
+    {
+        $event = DB::table('competitions')->where('event_id',$eventId)->first();
+        $isMrMs = $event && \App\Support\PageantNames::is((string)$event->event_name, 'mr-ms-adfc');
+        if (!$isMrMs) {
+            if ($division !== null) throw ValidationException::withMessages(['division'=>'This event does not use Mr. and Ms. divisions.']);
+            return null;
+        }
+        foreach (['competition_pageant_divisions','competition_pageant_division_sheet_locks'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['division'=>'Division scoring storage is unavailable.']);
+        if (!in_array($division,['Mr','Ms'],true)) throw ValidationException::withMessages(['division'=>'Choose a division score sheet.']);
+        return $division;
+    }
+
+    private function sheetEntries(object $category, ?string $division): array
+    {
+        $eligible = \App\Support\PageantAdvancement::entries($category);
+        $query = DB::table('competition_entries as e')->join('competition_participants as p','p.participant_id','=','e.participant_id')->where('e.event_id',$category->event_id)->where('e.status','Registered')->whereNull('e.team_id')->whereNotNull('p.student_id');
+        if ($eligible !== null) $query->whereIn('e.entry_id',$eligible);
+        if ($division !== null) $query->join('competition_pageant_divisions as d','d.entry_id','=','e.entry_id')->where('d.division',$division);
+        return $query->lockForUpdate()->pluck('e.entry_id')->map(fn ($id)=>(string)$id)->sort()->values()->all();
     }
 
     public function close(Request $request, int $category)
@@ -148,7 +189,21 @@ class PageantCategoryController
             if ((int) $current !== $category) throw ValidationException::withMessages(['category'=>'Only the current category can be saved.']);
             foreach (['competition_pageant_category_rosters', 'competition_pageant_category_roster_judges', 'competition_pageant_category_roster_entries'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['category'=>'Category roster storage is unavailable. Contact the administrator.']);
             $judges = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->get(['id', 'label']);
-            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->lockForUpdate()->get(['e.entry_id', 'e.entry_code', 'p.first_name', 'p.last_name']);
+            $eligible = \App\Support\PageantAdvancement::entries($item);
+            $entries = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->where('e.event_id', $item->event_id)->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->when($eligible !== null, fn ($q)=>$q->whereIn('e.entry_id',$eligible))->lockForUpdate()->get(['e.entry_id', 'e.entry_code', 'p.first_name', 'p.last_name']);
+            if ($eligible !== null && $entries->count() !== count($eligible)) throw ValidationException::withMessages(['category'=>'A confirmed finalist is no longer eligible. Review the roster before closing.']);
+            $eventName = DB::table('competitions')->where('event_id',$item->event_id)->value('event_name');
+            if (\App\Support\PageantNames::is((string)$eventName, 'mr-ms-adfc')) {
+                $this->divisionForEvent($item->event_id, 'Mr');
+                $assigned = DB::table('competition_pageant_divisions')->whereIn('entry_id',$entries->pluck('entry_id'))->whereIn('division',['Mr','Ms'])->count();
+                if ($assigned !== $entries->count()) throw ValidationException::withMessages(['category'=>'Assign every candidate to Mr. or Ms. before closing the category.']);
+                $represented = DB::table('competition_pageant_divisions')->whereIn('entry_id',$entries->pluck('entry_id'))->distinct()->pluck('division');
+                $locks = DB::table('competition_pageant_division_sheet_locks')->where('category_id',$category)->whereIn('judge_id',$judges->pluck('id'))->get();
+                foreach ($judges as $judge) foreach ($represented as $division) {
+                    $legacyLocked = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks') && DB::table('competition_pageant_sheet_locks')->where('category_id',$category)->where('judge_id',$judge->id)->exists();
+                    if (!$legacyLocked && !$locks->where('judge_id',$judge->id)->where('division',$division)->count()) throw ValidationException::withMessages(['category'=>'Every judge must lock each division score sheet before the category can be saved.']);
+                }
+            }
             $recorded = DB::table('competition_pageant_category_scores')->where('category_id', $category)->lockForUpdate()->get(['judge_id', 'entry_id', 'score']);
             foreach ($recorded as $score) if (!is_numeric($score->score) || (float) $score->score < 0 || (float) $score->score > (float) $item->maximum_score) throw ValidationException::withMessages(['category'=>'Recorded scores contain an invalid value. Review them before saving.']);
             $count = $recorded->whereIn('judge_id', $judges->pluck('id'))->whereIn('entry_id', $entries->pluck('entry_id'))->count();

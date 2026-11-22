@@ -76,6 +76,22 @@ okStaff(DB::table('competition_criteria')->where('criterion_name','Talent')->exi
 $criterionId = DB::table('competition_criteria')->where('criterion_name','Talent')->value('criterion_id');
 $criteriaController->update(reqStaff(['_pageant'=>'mr-ms-adfc','event_id'=>1,'criterion_name'=>'Talent revised','weight_percentage'=>100,'maximum_score'=>100,'display_order'=>1]), $criterionId, new App\Http\Controllers\AdminController());
 okStaff(DB::table('competition_criteria')->where('criterion_id',$criterionId)->value('criterion_name')==='Talent revised', 'organizer can edit pageant criteria before setup');
+$adminCriteria = new App\Http\Controllers\AdminController();
+$extra = ['_pageant'=>'mr-ms-adfc','event_id'=>1,'criterion_name'=>'Extra','weight_percentage'=>'0.01','maximum_score'=>100,'display_order'=>2];
+try { $criteriaController->store(reqStaff($extra), $adminCriteria); okStaff(false,'organizer over 100 rejected'); } catch (ValidationException $e) { okStaff(!DB::table('competition_criteria')->where('criterion_name','Extra')->exists(),'organizer over 100 rejected'); }
+try { $adminCriteria->store(reqStaff($extra), 'criteria'); okStaff(false,'administrator over 100 rejected'); } catch (ValidationException $e) { okStaff(isset($e->errors()['weight_percentage']),'administrator over 100 rejected'); }
+$criteriaController->update(reqStaff(['_pageant'=>'mr-ms-adfc','event_id'=>1,'criterion_name'=>'Talent revised','weight_percentage'=>'99.99','maximum_score'=>100,'display_order'=>1]), $criterionId, $adminCriteria);
+$adminCriteria->store(reqStaff($extra), 'criteria');
+$extraId = DB::table('competition_criteria')->where('criterion_name','Extra')->value('criterion_id');
+try { $adminCriteria->update(reqStaff(array_replace($extra,['weight_percentage'=>'0.02'])), 'criteria', $extraId); okStaff(false,'edit above 100 rejected'); } catch (ValidationException $e) { okStaff((float) DB::table('competition_criteria')->where('criterion_id',$extraId)->value('weight_percentage') === 0.01,'edit above 100 rejected without mutation'); }
+DB::table('competition_criteria')->where('criterion_id',$extraId)->update(['weight_percentage'=>5]);
+$adminCriteria->update(reqStaff(array_replace($extra,['weight_percentage'=>4])), 'criteria', $extraId);
+okStaff((float) DB::table('competition_criteria')->where('criterion_id',$extraId)->value('weight_percentage') === 4.0, 'existing over-limit total can be reduced incrementally');
+try { $adminCriteria->update(reqStaff(array_replace($extra,['weight_percentage'=>5])), 'criteria', $extraId); okStaff(false,'over-limit increase rejected'); } catch (ValidationException $e) { okStaff(true,'over-limit increase rejected'); }
+DB::table('competition_criteria')->where('criterion_id',$extraId)->delete();
+$criteriaController->update(reqStaff(['_pageant'=>'mr-ms-adfc','event_id'=>1,'criterion_name'=>'Talent revised','weight_percentage'=>100,'maximum_score'=>100,'display_order'=>1]), $criterionId, $adminCriteria);
+$criteriaPage = $criteriaController->index(reqStaff([]))->getContent();
+okStaff(str_contains($criteriaPage, 'Total category weight: 100.00% / 100%'), 'criteria page displays event total');
 try { $criteriaController->store(reqStaff(['_pageant'=>'mr-ms-adfc','event_id'=>2,'criterion_name'=>'Other','weight_percentage'=>100,'maximum_score'=>100,'display_order'=>1]), new App\Http\Controllers\AdminController()); okStaff(false,'organizer cannot modify non-pageant criteria'); } catch (ValidationException $e) { okStaff(true,'organizer cannot modify non-pageant criteria'); }
 try { $criteriaController->store(reqStaff(['_pageant'=>'miss-sports','event_id'=>1,'criterion_name'=>'Mismatch','weight_percentage'=>100,'maximum_score'=>100,'display_order'=>1]), new App\Http\Controllers\AdminController()); okStaff(false,'organizer cannot change selected pageant'); } catch (ValidationException $e) { okStaff(!DB::table('competition_criteria')->where('criterion_name','Mismatch')->exists(),'organizer cannot change selected pageant'); }
 $overview=(new App\Http\Controllers\OrganizerPageantOverviewController())->index($organizerRequest);
@@ -86,6 +102,7 @@ DB::table('competition_participants')->insert(['participant_id'=>1,'student_id'=
 DB::table('competition_entries')->insert(['event_id'=>1,'participant_id'=>1,'team_id'=>null,'status'=>'Registered','entry_code'=>'0001']);
 $overview=(new App\Http\Controllers\OrganizerPageantOverviewController())->index($organizerRequest)->getContent();
 okStaff(str_contains($overview,'Best in Swimsuit') && str_contains($overview,'Saved</span>') && str_contains($overview,'Current</span>') && str_contains($overview,'Backup active') && str_contains($overview,'0001') && str_contains($overview,'Casey') && str_contains($overview,'aria-valuetext="1 of 2 categories saved"'),'organizer overview shows progress, backup and candidates');
+okStaff(str_contains($overview,'organizer-navigation.css') && str_contains($overview,'organizer-app') && str_contains($overview,'<details class="staff-card organizer-pageant-card organizer-pageant-collapsible"') && str_contains($overview,'View details'), 'organizer uses pinned navigation and collapsible pageant cards');
 try { $legacy=Request::create('/','POST',['primary_user_id'=>1]); $legacy->attributes->set('pageantManager',(object)['role'=>'Event Organizer']); (new App\Http\Controllers\PageantPairController())->store($legacy,1); okStaff(false,'organizer legacy assignment denied'); } catch (Symfony\Component\HttpKernel\Exception\HttpException $e) { okStaff($e->getStatusCode()===403,'organizer legacy assignment denied'); }
 (new App\Http\Controllers\OrganizerEventController())->store($organizerRequest, new App\Http\Controllers\AdminController());
 $created = DB::table('competitions')->where('event_name','Organizer Test')->first();

@@ -19,9 +19,11 @@ class AdminController
             $names = \App\Support\PageantNames::LABELS;
             $selected = request()->query('pageant', 'mr-ms-adfc');
             abort_unless(is_string($selected) && isset($names[$selected]), 404);
-            $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->orderBy('event_name')->get();
+            $editions = \App\Support\PageantNames::query(DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant']), $selected)->orderByDesc('event_date')->orderByDesc('event_id')->get();
+            $edition = \App\Support\PageantSelection::choose($editions, request()->query('event'));
+            $events = $edition ? collect([$edition]) : collect();
             $criteria = DB::table('competition_criteria as c')->join('competitions as e','e.event_id','=','c.event_id')->whereIn('c.event_id', $events->pluck('event_id'))->select('c.*','e.event_name')->orderBy('c.display_order')->orderBy('c.criterion_id')->get();
-            return view('admin.criteria', compact('events','criteria','names','selected'));
+            return view('admin.criteria', compact('events','criteria','names','selected','editions','edition'));
         }
         if ($page === 'scores') {
             $scores = DB::table('competition_scores as s')
@@ -43,15 +45,20 @@ class AdminController
                 ->leftJoin('competition_participants as p', 'p.participant_id', '=', 'en.participant_id')
                 ->leftJoin('competition_teams as t', 't.team_id', '=', 'en.team_id')
                 ->leftJoin('competition_point_awards as pa', 'pa.result_id', '=', 'r.result_id')
-                ->select('e.event_name', 'en.entry_code', 'p.first_name', 'p.last_name', 't.team_name', 'r.result_id', 'r.total_score', 'r.rank_position', 'r.result_status', 'pa.point_award_id')
-                ->orderBy('e.event_name')->orderByRaw('r.rank_position IS NULL')->orderBy('r.rank_position')->get();
+                ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports'])
+                ->select('e.event_id', 'e.event_name', 'en.entry_code', 'p.first_name', 'p.last_name', 't.team_name', 'r.result_id', 'r.total_score', 'r.rank_position', 'r.result_status', 'pa.point_award_id', 'pa.points_awarded')
+                ->orderBy('e.event_name')->orderBy('e.event_id')->orderByRaw('r.rank_position IS NULL')->orderBy('r.rank_position')->orderBy('en.entry_code')->get();
             $entries = DB::table('competition_entries as en')->join('competitions as e','e.event_id','=','en.event_id')
-                ->where('en.status','Registered')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('competition_results as r')->whereColumn('r.entry_id','en.entry_id'))
+                ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports'])->where('en.status','Registered')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('competition_results as r')->whereColumn('r.entry_id','en.entry_id'))
                 ->select('en.entry_id','en.entry_code','e.event_name')->orderBy('e.event_name')->orderBy('en.entry_code')->get();
-            return view('admin.rankings', compact('results','entries'));
+            $sportsEvents = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['sports'])->orderBy('event_name')->get(['event_id','event_name']);
+            $automaticEventIds = Schema::hasTable('sports_result_configs') ? DB::table('sports_result_configs')->pluck('event_id')->all() : [];
+            $confirmedEventIds = Schema::hasTable('sports_result_configs') ? DB::table('sports_result_configs')->whereNotNull('confirmed_at')->pluck('event_id')->all() : [];
+            return view('admin.rankings', compact('results','entries','sportsEvents','automaticEventIds','confirmedEventIds'));
         }
         if ($page === 'points') {
             $rules = DB::table('competition_point_rules as pr')->join('competitions as e','e.event_id','=','pr.event_id')
+                ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports'])
                 ->select('e.event_name','pr.rank_position','pr.points_value')->orderBy('e.event_name')->orderBy('pr.rank_position')->get();
             $awards = DB::table('competition_point_awards as pa')
                 ->join('competition_results as r','r.result_id','=','pa.result_id')
@@ -59,9 +66,13 @@ class AdminController
                 ->join('competitions as e','e.event_id','=','en.event_id')
                 ->leftJoin('competition_participants as p','p.participant_id','=','pa.participant_id')
                 ->leftJoin('competition_teams as t','t.team_id','=','pa.team_id')
-                ->select('e.event_name','p.first_name','p.last_name','t.team_name','r.rank_position','r.result_status','pa.points_awarded')
+                ->leftJoin('competition_point_rules as pr', function ($join) {
+                    $join->on('pr.event_id', '=', 'en.event_id')->on('pr.rank_position', '=', 'r.rank_position');
+                })
+                ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports'])
+                ->select('e.event_name','p.first_name','p.last_name','t.team_name','r.rank_position','r.result_status','pa.points_awarded','pr.points_value as rule_points')
                 ->orderBy('e.event_name')->orderBy('r.rank_position')->get();
-            $events = DB::table('competitions')->orderBy('event_name')->get(['event_id', 'event_name']);
+            $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['sports'])->orderBy('event_name')->get(['event_id', 'event_name']);
             return view('admin.points', compact('rules','awards','events'));
         }
         if ($page === 'teams') {
@@ -71,9 +82,13 @@ class AdminController
                 ->leftJoin('competition_results as r', function ($join) {
                     $join->on('r.result_id', '=', 'pa.result_id')->where('r.result_status', '=', 'Finalized');
                 })
+                ->leftJoin('competition_entries as en', 'en.entry_id', '=', 'r.entry_id')
+                ->leftJoin('competitions as e', function ($join) {
+                    $join->on('e.event_id', '=', 'en.event_id')->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['sports']);
+                })
                 ->select('t.team_name', 't.department')
-                ->selectRaw('SUM(CASE WHEN r.result_id IS NOT NULL THEN pa.points_awarded ELSE 0 END) as points')
-                ->selectRaw('COUNT(r.result_id) as award_count')
+                ->selectRaw('SUM(CASE WHEN e.event_id IS NOT NULL THEN pa.points_awarded ELSE 0 END) as points')
+                ->selectRaw('COUNT(e.event_id) as award_count')
                 ->groupBy('t.team_id','t.team_name','t.department')
                 ->orderByDesc('points')->orderBy('t.team_name')->get();
             return view('admin.teams', compact('standings'));
@@ -85,6 +100,8 @@ class AdminController
         $criteria = DB::table('competition_criteria')->join('competitions','competitions.event_id','=','competition_criteria.event_id')->orderBy('competitions.event_name')->orderBy('display_order')->get();
         $assignments = DB::table('competition_judges')->join('competitions','competitions.event_id','=','competition_judges.event_id')->join('users','users.user_id','=','competition_judges.judge_user_id')->select('competition_judges.*','competitions.event_name','users.full_name')->get();
         $counts = ['events'=>$events->count(), 'ongoing'=>$events->where('status','Ongoing')->count(), 'completed'=>$events->where('status','Completed')->count(), 'participants'=>$participants->count(), 'judges'=>$judges->count(), 'upcoming'=>$events->where('status','Upcoming')->count()];
+        $archivesAvailable = $page === 'events' && Schema::hasTable('competition_event_archives');
+        $archivedEventIds = $archivesAvailable ? DB::table('competition_event_archives')->pluck('event_id')->all() : [];
         if ($page === 'events' && Schema::hasTable('competition_event_schedules')) {
             $schedules = DB::table('competition_event_schedules')->whereIn('event_id', $events->pluck('event_id'))->get()->keyBy('event_id');
             foreach ($events as $event) {
@@ -102,7 +119,7 @@ class AdminController
             ->whereExists(fn ($q) => $q->selectRaw('1')->from('enrollments as e')->whereColumn('e.student_id', 's.student_id')->where('e.enrollment_status', 'Confirmed'))
             ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('competition_participants as p')->whereColumn('p.student_id', 's.student_id'))
             ->orderBy('s.last_name')->orderBy('s.first_name')->get(['s.student_id', 's.student_number', 's.first_name', 's.last_name']) : collect();
-        return view('admin.'.$page, compact('events','participants','judges','teams','criteria','assignments','counts','photoStorageAvailable','photoParticipantIds','photoVisibilityAvailable','participantPhotos','eligibleStudents'));
+        return view('admin.'.$page, compact('events','participants','judges','teams','criteria','assignments','counts','photoStorageAvailable','photoParticipantIds','photoVisibilityAvailable','participantPhotos','eligibleStudents','archivesAvailable','archivedEventIds'));
     }
 
     public function store(Request $request, string $resource)
@@ -158,6 +175,7 @@ class AdminController
                     $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                     abort_unless($event, 404);
                     \App\Support\PageantRosterGuard::assertRegistrationAllowed($event);
+                    $this->assertSportsRegistrationOpen($event->event_id);
                     DB::table('competition_entries')->insert($data + ['record_uuid'=>$uuid]);
                 }); break;
             case 'team-entries':
@@ -173,6 +191,7 @@ class AdminController
                         $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                         abort_unless($event, 404);
                         \App\Support\PageantRosterGuard::assertRegistrationAllowed($event);
+                        $this->assertSportsRegistrationOpen($event->event_id);
                         DB::table('competition_entries')->insert($data + ['participant_id' => null, 'record_uuid' => $uuid]);
                     });
                 } catch (UniqueConstraintViolationException $e) {
@@ -199,10 +218,11 @@ class AdminController
                     if ($request->has('_pageant')) \App\Support\PageantSelection::lock((string) $request->input('_pageant'), $data['event_id']);
                     $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                     if ($event && strtolower(trim((string) $event->event_category)) === 'pageant' && Schema::hasTable('competition_pageant_categories') && DB::table('competition_pageant_categories')->where('event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['event_id'=>'Pageant categories are already configured; new criteria cannot be added.']);
+                    $this->assertCriteriaWeight($data);
                     DB::table('competition_criteria')->insert($data + ['record_uuid'=>$uuid]);
                 }); break;
         }
-        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant')])->with('success', 'Record saved successfully.');
+        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant'), 'event'=>$request->input('event_id')])->with('success', 'Record saved successfully.');
         return back()->with('success', 'Record saved successfully.');
     }
 
@@ -216,6 +236,7 @@ class AdminController
             'participants'=>$this->participantData($request, $id),
             'criteria'=>$this->criteriaData($request, $id),
         };
+        if ($resource === 'events' && Schema::hasTable('sports_result_configs') && DB::table('sports_result_configs')->where('event_id',$id)->exists() && strtolower(trim((string)$data['event_category'])) !== 'sports') throw ValidationException::withMessages(['event_category'=>'An event with sports result settings must remain categorized as Sports.']);
         if ($resource === 'criteria' && DB::table('competition_scores')->where('criterion_id',$id)->exists()) {
             throw ValidationException::withMessages(['criterion_name'=>'Criteria with recorded scores cannot be edited.']);
         }
@@ -232,11 +253,12 @@ class AdminController
                 if (Schema::hasTable('competition_pageant_category_weights') && DB::table('competition_pageant_category_weights')->where('criterion_id', $id)->exists()) throw ValidationException::withMessages(['criterion_name'=>'This criterion is already used by a pageant category and cannot be edited.']);
                 $target = DB::table('competitions')->where('event_id', $data['event_id'])->first();
                 if ($target && strtolower(trim((string) $target->event_category)) === 'pageant' && Schema::hasTable('competition_pageant_categories') && DB::table('competition_pageant_categories')->where('event_id', $target->event_id)->exists()) throw ValidationException::withMessages(['event_id'=>'Pageant categories are already configured; criteria cannot be moved into this event.']);
+                $this->assertCriteriaWeight($data, $id, $original);
             }
             DB::table($table)->where($key,$id)->update($data);
             if ($resource === 'events' && $schedule !== null) DB::table('competition_event_schedules')->updateOrInsert(['event_id'=>$id], $schedule);
         });
-        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant')])->with('success','Record updated successfully.');
+        if ($resource === 'criteria' && $request->has('_pageant')) return redirect()->route('page', ['page'=>'criteria', 'pageant'=>$request->input('_pageant'), 'event'=>$request->input('event_id')])->with('success','Record updated successfully.');
         return back()->with('success','Record updated successfully.');
     }
 
@@ -274,6 +296,22 @@ class AdminController
     }
     private function criteriaData(Request $r, ?int $id=null): array
     {
-        return $r->validate(['event_id'=>'required|exists:competitions,event_id','criterion_name'=>['required','string','max:150',Rule::unique('competition_criteria','criterion_name')->where('event_id',$r->input('event_id'))->ignore($id,'criterion_id')],'description'=>'nullable|string','weight_percentage'=>'required|numeric|gt:0|max:100','maximum_score'=>'required|numeric|gt:0|max:99999.99','display_order'=>'required|integer|min:1']);
+        return $r->validate(['event_id'=>'required|exists:competitions,event_id','criterion_name'=>['required','string','max:150',Rule::unique('competition_criteria','criterion_name')->where('event_id',$r->input('event_id'))->ignore($id,'criterion_id')],'description'=>'nullable|string','weight_percentage'=>['required','numeric','gt:0','max:100','regex:/^\d+(?:\.\d{1,2})?$/'],'maximum_score'=>'required|numeric|gt:0|max:99999.99','display_order'=>'required|integer|min:1']);
+    }
+
+    private function assertCriteriaWeight(array $data, ?int $id = null, $original = null): void
+    {
+        $weights = DB::table('competition_criteria')->where('event_id', $data['event_id'])->when($id !== null, fn ($q) => $q->where('criterion_id', '!=', $id))->pluck('weight_percentage');
+        $other = $weights->sum(fn ($weight) => (int) round((float) $weight * 100));
+        $proposed = $other + (int) round((float) $data['weight_percentage'] * 100);
+        $old = $original && (int) $original->event_id === (int) $data['event_id'] ? $other + (int) round((float) $original->weight_percentage * 100) : null;
+        if ($proposed > 10000 && !($old !== null && $old > 10000 && $proposed < $old)) {
+            throw ValidationException::withMessages(['weight_percentage'=>'The total weight for this event cannot exceed 100%. Other criteria total '.number_format($other / 100, 2).'%. Reduce the weight and try again.']);
+        }
+    }
+
+    private function assertSportsRegistrationOpen(int $event): void
+    {
+        if (Schema::hasTable('sports_result_configs') && DB::table('sports_result_configs')->where('event_id',$event)->whereNotNull('confirmed_at')->exists()) throw ValidationException::withMessages(['event_id'=>'Entries cannot be added after sports results are confirmed.']);
     }
 }

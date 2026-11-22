@@ -30,6 +30,7 @@ if ($historical['rows'][0]['entry']->first_name !== 'Candidate') throw new Runti
 DB::table('competition_entries')->where('entry_id',2)->update(['status'=>'Registered']);
 $fixture = DB::table('competition_pageant_categories')->orderBy('category_order')->get();
 foreach ($fixture->skip(1) as $category) {
+    if (DB::table('competition_pageant_category_rosters')->where('category_id',$category->id)->exists()) continue;
     DB::table('competition_pageant_categories')->where('id',$category->id)->update(['closed_at'=>now()]);
     DB::table('competition_pageant_category_rosters')->insert(['category_id'=>$category->id,'captured_at'=>now()]);
     foreach (DB::table('competition_pageant_category_roster_judges')->where('category_id',$fixture[0]->id)->get() as $j) DB::table('competition_pageant_category_roster_judges')->insert(['category_id'=>$category->id,'judge_id'=>$j->judge_id,'label'=>$j->label]);
@@ -38,4 +39,14 @@ foreach ($fixture->skip(1) as $category) {
 }
 $totals = App\Support\PageantWeightedTotals::calculate(1);
 if (count($totals)!==2 || abs($totals[0]['total'] - 97.75)>0.0001) throw new RuntimeException('Weighted category total incorrect');
+Schema::create('competition_results', function (Illuminate\Database\Schema\Blueprint $t) { $t->increments('result_id'); $t->integer('entry_id'); });
+DB::table('competitions')->where('event_id',1)->update(['event_name'=>'Mr. & Ms. ADFC']);
+$divisionController = new App\Http\Controllers\PageantDivisionController();
+$divisionRequest = Illuminate\Http\Request::create('/','POST',['divisions'=>[1=>'Mr',2=>'Ms']]); $divisionRequest->setLaravelSession($session);
+$divisionController->store($divisionRequest,1);
+if (DB::table('competition_pageant_divisions')->count()!==2) throw new RuntimeException('Division assignments not saved');
+$weightedPage = (new App\Http\Controllers\PageantWeightedTotalsController())->show(1)->getContent();
+if (!str_contains($weightedPage,'Provisional division rankings') || !str_contains($weightedPage,'Mr. division') || !str_contains($weightedPage,'Ms. division') || !str_contains($weightedPage,'No titles')) throw new RuntimeException('Separate provisional rankings not shown');
+DB::table('competition_results')->insert(['entry_id'=>1]);
+try { $divisionController->store($divisionRequest,1); throw new RuntimeException('Division changed with existing results'); } catch (ValidationException $e) {}
 echo "PASS saved category averages, open category rejection and roster snapshot\n";

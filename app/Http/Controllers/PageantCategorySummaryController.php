@@ -10,6 +10,10 @@ class PageantCategorySummaryController
     public function show(Request $request, int $category)
     {
         $summary = PageantCategorySummary::calculate($category);
+        $event = \Illuminate\Support\Facades\DB::table('competitions')->where('event_id',$summary['category']->event_id)->first();
+        $summary['finalReset'] = $event && \App\Support\PageantNames::is($event->event_name,'mr-ms-adfc') && \App\Support\PageantAdvancement::finalCategory($summary['category']) && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_advancements') && \Illuminate\Support\Facades\DB::table('competition_pageant_advancements')->where('event_id',$event->event_id)->where('final_category_id',$category)->exists();
+        $eventName = \Illuminate\Support\Facades\DB::table('competitions')->where('event_id', $summary['category']->event_id)->value('event_name');
+        $summary['backSelection'] = \App\Support\PageantNames::currentSelection((string)$eventName, (int)$summary['category']->event_id);
         $filter = $request->query('filter', 'all');
         abort_unless(is_string($filter) && in_array($filter, ['all', 'top5'], true), 404);
         $summary['totalCandidates'] = count($summary['rows']);

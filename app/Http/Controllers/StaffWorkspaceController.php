@@ -20,6 +20,8 @@ class StaffWorkspaceController
         $user->role = $role;
         $events = collect();
         $pageantCandidates = collect();
+        $profileEntries = collect(); $profiles = collect(); $profileDivisions = collect();
+        $profilesAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_candidate_profiles') && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_divisions');
         $eventsAvailable = true;
         if ($role === 'Event Organizer') {
             try {
@@ -41,11 +43,16 @@ class StaffWorkspaceController
                     ->whereExists(fn ($q) => $q->selectRaw('1')->from('enrollments as e')->whereColumn('e.student_id', 's.student_id')->where('e.enrollment_status', 'Confirmed'))
                     ->orderBy('p.last_name')->orderBy('p.first_name')
                     ->get(['p.participant_id', 'p.first_name', 'p.last_name', 's.student_number']);
+                if ($profilesAvailable) {
+                    $profileEntries = DB::table('competition_entries as e')->join('competition_participants as p','p.participant_id','=','e.participant_id')->whereIn('e.event_id',$events->pluck('event_id'))->where('e.status','Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')->select('e.entry_id','e.event_id','e.entry_code','p.first_name','p.last_name')->get();
+                    $profiles = DB::table('competition_pageant_candidate_profiles')->whereIn('entry_id',$profileEntries->pluck('entry_id'))->get()->keyBy('entry_id');
+                    $profileDivisions = DB::table('competition_pageant_divisions')->whereIn('entry_id',$profileEntries->pluck('entry_id'))->get()->keyBy('entry_id');
+                }
             } catch (QueryException $exception) {
                 report($exception);
                 $eventsAvailable = false;
             }
         }
-        return response()->view('staff.workspace', compact('user', 'events', 'eventsAvailable', 'pageantCandidates'))->header('Cache-Control', 'no-store, private');
+        return response()->view('staff.workspace', compact('user', 'events', 'eventsAvailable', 'pageantCandidates', 'profilesAvailable', 'profileEntries', 'profiles', 'profileDivisions'))->header('Cache-Control', 'no-store, private');
     }
 }

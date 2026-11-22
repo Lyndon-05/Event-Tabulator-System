@@ -1,7 +1,6 @@
 <x-staff-shell :user="$user" title="Pageant judge assignments">
 <div class="staff-page-heading"><div><span class="staff-kicker">PAGEANT MANAGEMENT</span><h1>Judge and tabulator pairs</h1><p>Assign one primary and an optional emergency backup to each assigned judge.</p></div></div>
 <p><a class="staff-button staff-button-secondary" href="{{ route('pageant.rounds.index') }}">Manage rounds and criteria</a></p>
-@if(session('success'))<div class="feedback success" role="status">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="feedback error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @forelse($judges as $judge)
 <section class="staff-card"><h2>{{ $judge->event_name }} — {{ $judge->judge_name }}</h2>

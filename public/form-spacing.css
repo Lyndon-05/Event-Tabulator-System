@@ -1,3 +1,4 @@
+.pageant-edition-picker{display:flex;flex-wrap:wrap;align-items:end;gap:.75rem;margin:1rem 0;padding:1rem;border:1px solid #dce3ef;border-radius:10px;background:#fff}.pageant-edition-picker label{display:grid;gap:.4rem;flex:1 1 240px;font-weight:700}.pageant-edition-picker select{min-height:44px;width:100%}.pageant-edition-picker button{min-height:44px}@media(max-width:600px){.pageant-edition-picker button{width:100%}}
 .staff-main .organizer-criteria-nav { display:flex; flex-wrap:wrap; gap:.75rem; margin-bottom:1.25rem; }
 .staff-main .organizer-criteria-nav a[aria-current="page"] { background:#2521a9; color:#fff; border-color:#2521a9; }
 /* Space form actions without affecting navigation, password toggles, or score controls. */

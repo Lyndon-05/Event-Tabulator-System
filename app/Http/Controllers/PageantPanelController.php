@@ -15,19 +15,39 @@ class PageantPanelController
         $names = \App\Support\PageantNames::LABELS;
         $selected = $request->query('pageant', 'mr-ms-adfc');
         abort_unless(is_string($selected) && isset($names[$selected]), 404);
-        $events = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->orderBy('event_name')->get();
+        $editions = \App\Support\PageantNames::query(DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant']), $selected)->orderByDesc('event_date')->orderByDesc('event_id')->get();
+        $edition = \App\Support\PageantSelection::choose($editions, $request->query('event'));
+        $events = $edition ? collect([$edition]) : collect();
         $judges = DB::table('competition_pageant_panel_judges as j')->join('competitions as e', 'e.event_id', '=', 'j.event_id')->join('users as p', 'p.user_id', '=', 'j.primary_user_id')->join('users as b', 'b.user_id', '=', 'j.backup_user_id')->whereNull('j.deleted_at')->select('j.*', 'e.event_name', 'p.full_name as primary_name', 'b.full_name as backup_name')->orderBy('e.event_name')->orderBy('j.label')->get();
         $tabulators = EventRoles::users('Tabulator')->orderBy('u.full_name')->get(['u.user_id', 'u.full_name']);
-        $categories = DB::table('competition_pageant_categories')->orderBy('category_order')->get();
+        $categories = DB::table('competition_pageant_categories')->whereIn('event_id', $events->pluck('event_id'))->orderBy('category_order')->get();
         $candidates = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')
             ->whereIn('e.event_id', $events->pluck('event_id'))->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
             ->select('e.entry_id', 'e.event_id', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->get();
-        $scores = DB::table('competition_pageant_category_scores as s')->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->select('s.*', 'j.label as judge_label', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->orderBy('j.label')->get();
+        $scores = DB::table('competition_pageant_category_scores as s')->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->whereIn('s.category_id', $categories->pluck('id'))->whereIn('j.event_id', $events->pluck('event_id'))->whereIn('e.event_id', $events->pluck('event_id'))->select('s.*', 'j.label as judge_label', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->orderBy('j.label')->get();
         $sheetLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks');
         $sheetUnlocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_unlocks');
         $sheetLocks = $sheetLocksAvailable ? DB::table('competition_pageant_sheet_locks')->get() : collect();
+        $divisionLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_division_sheet_locks') && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_division_unlocks');
+        $divisionLocks = $divisionLocksAvailable ? DB::table('competition_pageant_division_sheet_locks')->get() : collect();
+        $divisionsAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_divisions');
+        $divisions = $divisionsAvailable ? DB::table('competition_pageant_divisions')->whereIn('entry_id', $candidates->pluck('entry_id'))->get()->keyBy('entry_id') : collect();
+        $profilesAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_candidate_profiles');
+        $profiles = $profilesAvailable ? DB::table('competition_pageant_candidate_profiles')->whereIn('entry_id', $candidates->pluck('entry_id'))->get()->keyBy('entry_id') : collect();
+        $scoringCandidates = $candidates;
+        $advancementNotice = null;
+        $currentCategory = $categories->whereNull('closed_at')->first();
+        if ($currentCategory) {
+            try {
+                $eligible = \App\Support\PageantAdvancement::entries($currentCategory);
+                if ($eligible !== null) $scoringCandidates = $candidates->whereIn('entry_id',$eligible);
+            } catch (ValidationException $exception) {
+                $scoringCandidates = collect();
+                $advancementNotice = 'Final Q&A scoring is locked until Top 6 is confirmed.';
+            }
+        }
         $judges = $judges->whereIn('event_id', $events->pluck('event_id'));
-        return view('admin.pageant-panel', compact('events', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names'));
+        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles'));
     }
 
     public function store(Request $request)
@@ -39,9 +59,7 @@ class PageantPanelController
             DB::transaction(function () use ($data, $selected) {
                 $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                 abort_unless($event && strtolower(trim($event->event_category)) === 'pageant', 404);
-                if (!in_array(strtolower(trim($event->event_name)), \App\Support\PageantNames::matches($selected), true)) throw ValidationException::withMessages(['event_id'=>'The selected event does not match the pageant tab.']);
-                $matches = DB::table('competitions')->whereRaw('LOWER(TRIM(event_category)) = ?', ['pageant'])->whereIn(DB::raw('LOWER(TRIM(event_name))'), \App\Support\PageantNames::matches($selected))->count();
-                if ($matches !== 1) throw ValidationException::withMessages(['event_id'=>'This pageant must match exactly one event before adding judges.']);
+                \App\Support\PageantSelection::lock($selected, $event->event_id);
                 if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be added after scoring begins.']);
                 $this->checkTabulators($data);
                 DB::table('competition_pageant_panel_judges')->insert($data + ['active_user_id'=>$data['primary_user_id'], 'created_at'=>now(), 'updated_at'=>now()]);

@@ -3,10 +3,9 @@
 <div class="pageant-workspace">
 <div class="staff-page-heading"><div><span class="staff-kicker">TABULATOR WORKSPACE</span><h1>{{ $pageantName ?? 'Pageants' }}</h1><p>Review pageant events assigned to you and their recorded results.</p></div></div>
 <section class="staff-card"><p>Enter scores from your assigned judge's paper sheet for the current category. Final rankings are not calculated here.</p></section>
-@if(session('success'))<div class="feedback success" role="status">{{ session('success') }}</div>@endif
 @if($errors->any())<div class="feedback error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @foreach($panelJudges as $judge)
-<section class="staff-card pageant-sheet"><div class="pageant-sheet-heading"><div><span class="pageant-sheet-kicker">ASSIGNED JUDGE</span><h2>{{ $judge->event_name }} — {{ $judge->label }}</h2></div></div>
+<section id="tabulator-judge-{{ $judge->id }}" data-save-anchor class="staff-card pageant-sheet" data-category-watch data-watch-url="{{ route('tabulator.pageants.current-category', $judge->id) }}" data-category-id="{{ $panelCategories->where('event_id', $judge->event_id)->first()->id ?? '' }}" data-category-ready="{{ in_array((int)$judge->event_id, $advancementPending, true) ? 'false' : 'true' }}"><div class="pageant-sheet-heading"><div><span class="pageant-sheet-kicker">ASSIGNED JUDGE</span><h2>{{ $judge->event_name }} — {{ $judge->label }}</h2></div></div><p class="pageant-sheet-help" data-category-watch-status role="status" aria-live="polite"></p>
 @php
     $category = $panelCategories->where('event_id', $judge->event_id)->first();
     $judgeCandidates = $panelCandidates->where('event_id', $judge->event_id);
@@ -18,23 +17,38 @@
     $sheetLocked = $sheetLocks->where('category_id', $category->id)->where('judge_id', $judge->id)->isNotEmpty();
 @endphp
 <div class="pageant-category-heading"><div><span class="pageant-sheet-kicker">CURRENT CATEGORY</span><h3>{{ $category->name }}</h3></div><span class="pageant-score-max">Maximum {{ $category->maximum_score }}</span></div>
-<p class="pageant-sheet-help">Enter a score for every candidate, then submit. You can edit and resubmit until you lock the sheet or the administrator closes the category.</p>
+<p class="pageant-sheet-help">@if(\App\Support\PageantNames::is($judge->event_name, 'mr-ms-adfc')) Enter and save scores for each division separately, then lock each saved sheet. The administrator proceeds when both divisions are complete. @else Enter a score for every candidate and save the sheet. You can edit until it is locked or the category is closed. @endif</p>
 @if($sheetLocked)<p class="pageant-sheet-help" role="status"><strong>Score sheet locked.</strong> It can no longer be edited. The administrator can review the category.</p>@endif
 @if($judgeCandidates->isNotEmpty())
-<form method="POST" action="{{ route('pageant.category.score', $category->id) }}" class="pageant-sheet-form" data-pageant-score-form="{{ $category->id }}-{{ $judge->id }}" data-confirm-message="Submit all candidate scores for this judge?">@csrf
-<input type="hidden" name="judge_id" value="{{ $judge->id }}"><input type="hidden" name="_sheet_key" value="{{ $category->id }}:{{ $judge->id }}"><input type="hidden" name="sheet_version" value="{{ $restoreSheet ? old('sheet_version') : \App\Support\PageantScoreSheet::fingerprint($sheetScores) }}">
-<div class="pageant-candidate-list">
-@foreach($judgeCandidates as $candidate)
+@php
+    $isMrMs = \App\Support\PageantNames::is($judge->event_name, 'mr-ms-adfc');
+    $candidateGroups = $isMrMs && $divisionsAvailable ? ['Mr' => $judgeCandidates->filter(fn ($candidate) => ($divisions->get($candidate->entry_id)->division ?? null) === 'Mr'), 'Ms' => $judgeCandidates->filter(fn ($candidate) => ($divisions->get($candidate->entry_id)->division ?? null) === 'Ms')] : ['' => $judgeCandidates];
+    $unassigned = $isMrMs && $divisionsAvailable ? $judgeCandidates->filter(fn ($candidate) => !in_array($divisions->get($candidate->entry_id)->division ?? null, ['Mr','Ms'], true)) : collect();
+@endphp
+@if($isMrMs && (!$divisionsAvailable || !$divisionLocksAvailable))<p class="pageant-sheet-help">Division scoring storage is unavailable. Contact the administrator.</p>@elseif($unassigned->isNotEmpty())<p class="pageant-sheet-help">The administrator must assign a division to every candidate before scoring.</p>@else
+<div class="pageant-division-grid {{ $isMrMs ? 'pageant-division-grid-split' : '' }}">
+@foreach($candidateGroups as $groupName => $groupCandidates)
+@php
+    $groupScores = $sheetScores->whereIn('entry_id', $groupCandidates->pluck('entry_id'));
+    $groupLocked = $sheetLocked || ($groupName && $divisionLocks->where('category_id',$category->id)->where('judge_id',$judge->id)->where('division',$groupName)->isNotEmpty());
+    $groupKey = $category->id.':'.$judge->id.':'.$groupName;
+    $restoreGroup = old('_sheet_key') === $groupKey;
+@endphp
+<section class="pageant-division-group" aria-labelledby="division-heading-{{ $category->id }}-{{ $judge->id }}-{{ $groupName ?: 'all' }}"><div class="pageant-division-header"><div><span class="pageant-sheet-kicker">{{ $groupName ? 'DIVISION SCORE SHEET' : 'SCORE SHEET' }}</span><h4 id="division-heading-{{ $category->id }}-{{ $judge->id }}-{{ $groupName ?: 'all' }}">{{ $groupName ? $groupName.'. candidates' : 'Candidates' }}</h4></div><span class="pageant-division-count">{{ $groupCandidates->count() }} {{ $groupCandidates->count() === 1 ? 'candidate' : 'candidates' }}</span></div>
+@if($groupLocked)<p class="pageant-sheet-help">This score sheet is locked.</p>@endif
+@if($groupCandidates->isNotEmpty())<form method="POST" action="{{ route('pageant.category.score', $category->id) }}" class="pageant-sheet-form" data-pageant-score-form="{{ $category->id }}-{{ $judge->id }}-{{ $groupName }}" @if($restoreGroup) data-pageant-restored @endif data-confirm-message="Submit scores for this sheet?">@csrf<input type="hidden" name="judge_id" value="{{ $judge->id }}"><input type="hidden" name="_sheet_key" value="{{ $groupKey }}">@if($groupName)<input type="hidden" name="division" value="{{ $groupName }}">@endif<input type="hidden" name="sheet_version" value="{{ $restoreGroup ? old('sheet_version') : \App\Support\PageantScoreSheet::fingerprint($groupScores) }}"><div class="pageant-candidate-list">
+@forelse($groupCandidates as $candidate)
 @php
     $existingScore = $sheetScores->firstWhere('entry_id', $candidate->entry_id);
     $fieldId = 'score-'.$category->id.'-'.$judge->id.'-'.$candidate->entry_id;
 @endphp
-<div class="pageant-candidate-row"><div><span class="pageant-candidate-number">{{ $candidate->entry_code }}</span><strong>{{ $candidate->first_name }} {{ $candidate->last_name }}</strong></div><label for="{{ $fieldId }}">Score <span>(0–{{ $category->maximum_score }})</span><input id="{{ $fieldId }}" type="number" name="scores[{{ $candidate->entry_id }}]" value="{{ $restoreSheet ? old('scores.'.$candidate->entry_id) : ($existingScore->score ?? '') }}" min="0" max="{{ $category->maximum_score }}" step="0.01" inputmode="decimal" required @disabled($sheetLocked) @error('scores.'.$candidate->entry_id) aria-invalid="true" @enderror></label></div>
-@endforeach
-</div>@if(!$sheetLocked)<div class="pageant-sheet-actions"><p>Check the scores against the judge’s paper before submitting.</p><button type="submit">{{ $sheetScores->isEmpty() ? 'Submit all scores' : 'Save all scores' }}</button></div>@endif</form>
-@if(!$sheetLocked && $sheetLocksAvailable && $sheetScores->count() === $judgeCandidates->count())<form method="POST" action="{{ route('pageant.category.lock-sheet', $category->id) }}" class="pageant-sheet-lock" data-pageant-lock-form="{{ $category->id }}-{{ $judge->id }}" data-confirm-message="Lock the saved score sheet? It cannot be edited afterward.">@csrf<input type="hidden" name="judge_id" value="{{ $judge->id }}"><input type="hidden" name="sheet_version" value="{{ \App\Support\PageantScoreSheet::fingerprint($sheetScores) }}"><button type="submit">Lock saved score sheet</button><p data-pageant-lock-help>Save changes first. Locking applies to the scores currently saved, not unsaved edits above.</p></form>@elseif(!$sheetLocked && !$sheetLocksAvailable)<p class="pageant-sheet-help">Score-sheet locking is unavailable until the administrator provisions the required table.</p>@endif
-@else<p class="pageant-sheet-help">No registered student candidates.</p>@endif
-@else<p class="pageant-sheet-help">No open category. Ask the administrator to configure categories or confirm that all are complete.</p>@endif</section>
+<div class="pageant-candidate-row"><div><span class="pageant-candidate-number">{{ $candidate->production_number ?? $candidate->entry_code }}</span><strong>{{ $candidate->display_name ?? ($candidate->first_name.' '.$candidate->last_name) }}</strong></div><label for="{{ $fieldId }}">Score <span>(0–{{ $category->maximum_score }})</span><input id="{{ $fieldId }}" type="number" name="scores[{{ $candidate->entry_id }}]" value="{{ $restoreGroup ? old('scores.'.$candidate->entry_id) : ($existingScore->score ?? '') }}" min="0" max="{{ $category->maximum_score }}" step="0.01" inputmode="decimal" required @disabled($groupLocked) @error('scores.'.$candidate->entry_id) aria-invalid="true" @enderror></label></div>
+@empty<p class="pageant-sheet-help">No candidates in this division.</p>@endforelse
+</div>@if(!$groupLocked)<div class="pageant-sheet-actions"><p>Check these scores against the judge’s paper.</p><button type="submit">{{ $groupName ? 'Save '.$groupName.'. scores' : 'Save all scores' }}</button></div>@endif</form>
+@if(!$groupLocked && $sheetLocksAvailable && $groupScores->count() === $groupCandidates->count())<form method="POST" action="{{ route('pageant.category.lock-sheet', $category->id) }}" class="pageant-sheet-lock" data-pageant-lock-form="{{ $category->id }}-{{ $judge->id }}-{{ $groupName }}" data-confirm-message="Lock this saved score sheet? It cannot be edited afterward.">@csrf<input type="hidden" name="judge_id" value="{{ $judge->id }}">@if($groupName)<input type="hidden" name="division" value="{{ $groupName }}">@endif<input type="hidden" name="sheet_version" value="{{ \App\Support\PageantScoreSheet::fingerprint($groupScores) }}"><button type="submit">Lock {{ $groupName ? $groupName.'. ' : '' }}saved scores</button><p data-pageant-lock-help>Save changes first.</p></form>@endif
+@else<p class="pageant-sheet-help">No candidates in this division.</p>@endif</section>@endforeach</div> @endif
+@else<p class="pageant-sheet-help">{{ in_array((int)$judge->event_id, $advancementPending, true) ? 'Waiting for the administrator to confirm Top 6 before Final Q&A.' : 'No registered student candidates.' }}</p>@endif
+@else<p class="pageant-sheet-help">No category has been configured for this event yet. Ask the administrator to complete setup.</p>@endif</section>
 @endforeach
 @foreach($pairs as $pair)
 <section class="staff-card"><h2>{{ $pair->event_name }} — Judge {{ $pair->judge_name }}</h2>
@@ -62,4 +76,5 @@
 </div>
 </div>
 <script defer src="{{ asset('pageant-sheet-guard.js') }}?v={{ filemtime(public_path('pageant-sheet-guard.js')) }}"></script>
+<script defer src="{{ asset('pageant-category-watch.js') }}?v={{ filemtime(public_path('pageant-category-watch.js')) }}"></script>
 </x-staff-shell>
