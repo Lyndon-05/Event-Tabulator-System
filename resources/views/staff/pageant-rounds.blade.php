@@ -1,6 +1,5 @@
 <x-staff-shell :user="$user" title="Pageant rounds">
 <div class="staff-page-heading"><div><span class="staff-kicker">PAGEANT MANAGEMENT</span><h1>Rounds and criteria</h1><p>Round weights must total 100%. Each round's criteria must also total 100%.</p></div></div>
-@if($errors->any())<div class="feedback error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @forelse($events as $event)
 <section class="staff-card"><h2>{{ $event->event_name }}</h2>
 @foreach($rounds->where('event_id', $event->event_id) as $round)

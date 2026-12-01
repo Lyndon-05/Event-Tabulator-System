@@ -16,6 +16,7 @@ Route::post('/first-admin-setup', [\App\Http\Controllers\FirstAdminSetupControll
 Route::get('/connection-setup', [\App\Http\Controllers\ConnectionSetupController::class, 'show'])->name('connection.setup');
 Route::post('/connection-setup', [\App\Http\Controllers\ConnectionSetupController::class, 'test'])->middleware('throttle:6,1')->name('connection.test');
 Route::get('/participants/event', [PublicEventController::class, 'chooseParticipants'])->name('public.participants.choose');
+Route::get('/participants/all', [\App\Http\Controllers\PublicParticipantController::class, 'index'])->name('public.participants.index');
 Route::get('/events/{id}', [PublicEventController::class, 'show'])->whereNumber('id')->name('public.events.show');
 Route::get('/events/{event}/participants/{participant}/photo', [\App\Http\Controllers\PublicParticipantController::class, 'photo'])->whereNumber('event')->whereNumber('participant')->name('public.participant-photo');
 Route::get('/login', [LoginController::class, 'show'])->name('login');
@@ -50,6 +51,7 @@ Route::middleware(\App\Http\Middleware\Organizer::class)->group(function () {
     Route::put('/staff/events/{id}', [\App\Http\Controllers\OrganizerEventController::class, 'update'])->whereNumber('id')->name('organizer.events.update');
 });
 Route::middleware(SportsStaff::class)->group(function () {
+    Route::get('/staff/pageant-judges/{judge}/candidates/{entry}/photo', [\App\Http\Controllers\TabulatorPageantController::class, 'candidatePhoto'])->whereNumber('judge')->whereNumber('entry')->name('tabulator.pageants.candidate-photo');
     Route::get('/staff/pageant-judges/{judge}/current-category', [\App\Http\Controllers\TabulatorPageantController::class, 'currentCategory'])->whereNumber('judge')->name('tabulator.pageants.current-category');
     Route::post('/staff/pageant-categories/{category}/lock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'lockSheet'])->whereNumber('category')->name('pageant.category.lock-sheet');
     Route::post('/staff/pageant-categories/{category}/score', [\App\Http\Controllers\PageantCategoryController::class, 'score'])->whereNumber('category')->name('pageant.category.score');

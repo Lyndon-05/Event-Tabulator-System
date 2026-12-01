@@ -245,8 +245,15 @@ DB::table('competition_pageant_categories')->where('id',30)->update(['closed_at'
 $finishedPage = http('GET','/staff/pageants?pageant=mr-ms-adfc',[],$tab)->getContent();
 check(!str_contains($finishedPage,'Judge Division') && !str_contains($finishedPage,'MrCandidate') && str_contains($finishedPage,'No Mr. &amp; Ms. ADFC events or judge assignments are assigned to you.'), 'fully scored event disappears from tabulator workspace');
 DB::table('competition_pageant_categories')->where('id',30)->update(['closed_at'=>null]);
+$photoTableWasMissing = !Schema::hasTable('competition_participant_photos');
+if ($photoTableWasMissing) Schema::create('competition_participant_photos', function (Blueprint $t) { $t->integer('participant_id')->primary(); $t->string('filename'); $t->boolean('is_public')->default(false); });
+DB::table('competition_participant_photos')->insert(['participant_id'=>21, 'filename'=>str_repeat('a',32).'.jpg', 'is_public'=>false]);
 $divisionAdmin = http('GET','/admin/pageant-panel?pageant=mr-ms-adfc',[],$admin)->getContent();
 check(str_contains($divisionAdmin,'Talent — Mr.</caption>') && str_contains($divisionAdmin,'Talent — Ms.</caption>') && str_contains($divisionAdmin,'MrCandidate') && str_contains($divisionAdmin,'MsCandidate'), 'admin has separate Mr and Ms score tables');
+check(str_contains($divisionAdmin, '/admin/participants/21/photo') && !str_contains($divisionAdmin, '/admin/participants/22/photo') && str_contains($divisionAdmin, 'No photo'), 'admin score table shows private candidate photo and missing-photo placeholder');
+check(str_contains($divisionAdmin, 'data-candidate-photo') && str_contains($divisionAdmin, 'data-photo-dialog') && str_contains($divisionAdmin, 'View photo of MrCandidate One'), 'candidate photo has accessible modal trigger and dialog');
+DB::table('competition_participant_photos')->where('participant_id',21)->delete();
+if ($photoTableWasMissing) Schema::drop('competition_participant_photos');
 check(str_contains($divisionAdmin,'class="pageant-live-container"') && !str_contains($divisionAdmin,'pageant-live-container-split'), 'admin division tables stack vertically');
 DB::table('competition_pageant_panel_judges')->where('id',1)->update(['active_user_id'=>2]);
 $categoryStatus = http('GET','/staff/pageant-judges/1/current-category',[],$tab);

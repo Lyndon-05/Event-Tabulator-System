@@ -10,7 +10,7 @@ Use the ADFC royal-blue and white visual language for navigation, actions, light
 | persian-blue | `#332eb1` |
 | persian-blue-2 | `#433fb1` |
 
-`public/app.css` supplies existing layout and component styles, `public/theme.css` overrides the palette, and `public/landing.css` styles the landing page. Reuse Blade layout, card, badge, and modal components where appropriate. Fonts are DM Sans and Manrope; Lucide icons are loaded from a CDN.
+`public/app.css` supplies existing layout and component styles, `public/theme.css` overrides the palette, and `public/landing.css` styles the landing page. Reuse Blade layout, card, badge, and modal components where appropriate. DM Sans, Manrope and Lucide are hosted locally under `public/vendor/offline`.
 
 Maintain responsive navigation, sidebar collapse, horizontally scrollable tables, readable contrast, keyboard access, visible focus, semantic controls, meaningful labels, and clear empty/error states. Do not rely on color alone to communicate status. Keep real administrator data visually and functionally distinct from fictional role previews.
 

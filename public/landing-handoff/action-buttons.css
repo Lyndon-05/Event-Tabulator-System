@@ -1,0 +1,119 @@
+/* Give links and controls a visible boundary without changing their behavior. */
+body a[href]:not(:where(.header-panel a)):not(.site-brand):not(.brand):not(.auth-brand):not(.landing-skip):not(.auth-skip):not(.skip-link):not(.nav-link):not(.btn-primary):not(.btn-secondary):not(.landing-button),
+body button:not(.nav-link):not(.btn-primary):not(.btn-secondary),
+body summary {
+  border: 1px solid currentColor;
+  border-radius: 8px;
+}
+
+body a[href]:not(:where(.header-panel a)):not(.site-brand):not(.brand):not(.auth-brand):not(.landing-skip):not(.auth-skip):not(.skip-link):not(.nav-link):not(.btn-primary):not(.btn-secondary):not(.landing-button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.4em 0.7em;
+  text-decoration: none;
+}
+
+/* The role chooser is a vertical menu, not a row of tightly packed links. */
+body .role-login-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: .6rem;
+}
+body .role-login-panel strong { margin-bottom: .2rem; }
+body .role-login-panel a[href] {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: .65rem .8rem;
+  white-space: normal;
+}
+
+body a[href]:hover:not(.site-brand):not(.brand):not(.auth-brand),
+body button:hover:not(:disabled),
+body summary:hover {
+  filter: brightness(0.92);
+}
+
+body :is(a[href], button, summary):focus-visible {
+  outline: 3px solid #433fb1;
+  outline-offset: 3px;
+}
+
+.sidebar :is(a[href], button):focus-visible {
+  outline-color: #fefefe;
+}
+
+/* Sidebar navigation is a vertical, independently scrollable list. */
+.sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Reserve an outer gutter for the scrollbar without narrowing navigation. */
+@media (min-width: 1024px) {
+  .sidebar-scroll {
+    width: calc(100% + 12px);
+    padding-right: 25px;
+    scrollbar-width: thin;
+    scrollbar-color: #9f9de0 transparent;
+  }
+  .sidebar-scroll::-webkit-scrollbar { width: 8px; }
+  .sidebar-scroll::-webkit-scrollbar-track { background: transparent; }
+  .sidebar-scroll::-webkit-scrollbar-thumb { background: #9f9de0; border: 2px solid transparent; border-radius: 8px; background-clip: padding-box; }
+}
+
+.sidebar-scroll .nav-link {
+  display: flex;
+  flex: 0 0 auto;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 13px;
+  font-size: 14px;
+  text-align: left;
+}
+
+.sidebar .nav-caption { font-size: 11px; }
+.sidebar .brand small { font-size: 10px; }
+.sidebar-bottom strong { font-size: 13px; }
+.sidebar-bottom p { font-size: 12px; }
+
+/* Give action controls comfortable targets and avoid tightly packed groups. */
+:is(.btn-primary, .btn-secondary, .landing-button, .text-link, .event-link) {
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1.3;
+}
+button.text-link { display: inline-flex; padding: 8px 12px; }
+:is(.workspace-actions-buttons, .heading-actions, .admin-form-actions, .confirm-actions, .example-actions) {
+  gap: 12px;
+}
+:is(.card-heading p, .section-title p, .admin-quick-actions small, .required-label) {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Keep compact mobile navigation in its original column layout. */
+body .mobile-nav a[href], body .mobile-nav button {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 4px 2px;
+  font-size: 11px;
+}
+
+@media (max-width: 600px) {
+  :is(.workspace-actions-buttons, .heading-actions, .admin-form-actions, .confirm-actions) > :is(a, button) {
+    white-space: normal;
+    text-align: center;
+  }
+}

@@ -1,0 +1,128 @@
+/* Public home only: an illustrated competition programme in ADFC colours. */
+.race-home button.back-to-top { position:fixed; right:max(1rem,env(safe-area-inset-right)); bottom:max(1rem,env(safe-area-inset-bottom)); z-index:15; width:48px; height:48px; padding:0; display:grid; place-items:center; border:2px solid white; border-radius:50%; background:var(--race-accent); color:white; box-shadow:0 3px 12px #101d5033; cursor:pointer; }
+.race-home .back-to-top[hidden] { display:none; }
+@font-face { font-family:'Lexend Deca'; src:url('fonts/hero/lexend-deca-medium.ttf') format('truetype'); font-weight:500; font-style:normal; font-display:swap; }
+@font-face { font-family:'Zen Dots'; src:url('fonts/hero/zen-dots.ttf') format('truetype'); font-weight:400; font-style:normal; font-display:swap; }
+:root { --guide-ink: #131233; --guide-paper: #f7f6ef; --guide-signal: #c4e4ff; }
+.hero { background: var(--guide-ink); }
+.hero-background::after { background: linear-gradient(90deg,rgba(15,12,47,.96) 0%,rgba(22,17,61,.83) 33%,rgba(20,17,44,.13) 83%); }
+.hero-grid { grid-template-columns: 1fr; min-height: clamp(31rem,68svh,47rem); padding-block: clamp(3rem,6vw,6rem); }
+.hero-copy { max-width: 39rem; }
+.guide-label,.guide-index small { font: 700 .74rem/1.4 monospace; text-transform: uppercase; letter-spacing: .12em; }
+.guide-label { color: var(--guide-signal); display: flex; gap: .8rem; align-items: center; }
+.guide-label::before { content: ''; width: 2.8rem; height: .7rem; background: repeating-linear-gradient(116deg,transparent 0 4px,currentColor 4px 7px); }
+.hero h1 { font: 800 clamp(4.7rem,9.4vw,9rem)/.87 Manrope,Arial,sans-serif; text-transform: uppercase; letter-spacing: -.075em; margin: 1.4rem 0; }
+.hero h1 em { color: var(--guide-signal); font-style: italic; }
+.hero-copy > p { color: white; font-size: 1rem; max-width: 27rem; line-height: 1.55; }
+.hero-actions .landing-button { border-radius: .35rem; min-height: 44px; }
+.hero-actions .light { background: var(--guide-signal); color: var(--guide-ink); }
+.guide-index { background: #2521a9; color: white; }
+.guide-index > div { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.guide-index a { color: inherit; text-decoration: none; display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 1.35rem clamp(.8rem,2vw,2rem); border-inline-start: 1px solid #ffffff59; font: 800 clamp(1.1rem,2vw,1.8rem)/1.3 Manrope,Arial,sans-serif; }
+.guide-index small { grid-column: 1/-1; color: var(--guide-signal); margin-bottom: .35rem; }
+.guide-index a:hover,.guide-index a:focus-visible { background: #17157f; }
+.guide-index a:focus-visible { outline: 3px solid white; outline-offset: -5px; }
+.public-section { background: var(--guide-paper); }
+.public-section h2 { color: var(--guide-ink); font-size: clamp(2.45rem,6vw,5rem); line-height: 1; letter-spacing: -.065em; }
+.schedule-group,.public-card { border-top: 3px solid #2521a9; }
+.site-footer { border-top: .45rem solid #2521a9; }
+.hero .hero-copy { max-width: 55rem; }
+.hero .poster-title { font-size: clamp(2.5rem,8.6vw,8rem); text-transform: none; }
+.poster-line { display: block; overflow: hidden; padding-bottom: .13em; margin-bottom: -.1em; }
+.poster-line > span { display: block; }
+.hero-grid { padding-bottom: max(4.5rem,6vw); }
+@media (prefers-reduced-motion: no-preference) {
+  .poster-line > span { animation: poster-rise .72s cubic-bezier(.16,1,.3,1) both; }
+  .poster-line:nth-child(2) > span { animation-delay: .09s; }
+  @keyframes poster-rise { from { transform: translateY(115%) rotate(2deg); } to { transform: none; } }
+  .hero-actions a span,.guide-index a span { display: inline-block; transition: transform .25s ease-out; }
+  :is(.hero-actions,.guide-index) a:is(:hover,:focus-visible) span { transform: translateX(.2em) rotate(-45deg); }
+  .hero-background { transform-origin: 65% center; transform: translateY(calc(20% * var(--poster-progress,0))) scale(calc(1 + .08 * var(--poster-progress,0))); }
+  .hero-copy { transform: translateY(calc(clamp(-64px,-6vw,-24px) * var(--poster-progress,0))); }
+  @supports (animation-timeline: view()) {
+    .schedule-group-header::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; background: #2521a9; transform-origin: left; animation: programme-rule linear both; animation-timeline: view(); animation-range: entry 0% cover 22%; }
+    .schedule-group-header { position: relative; }
+    @keyframes programme-rule { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  }
+}
+@media (max-width: 640px) {
+  .hero-background::after { background: linear-gradient(0deg,rgba(15,12,47,.97),rgba(15,12,47,.68) 70%,rgba(15,12,47,.33)); }
+  .hero-grid { align-items: end; min-height: 32rem; }
+  .hero h1 { font-size: clamp(3.7rem,16vw,6rem); }
+  .guide-index > div { grid-template-columns: 1fr; }
+  .guide-index a { grid-template-columns: minmax(7.5rem,.8fr) 1fr auto; align-items: center; padding: .95rem 0; border: 0; border-bottom: 1px solid #ffffff59; }
+  .guide-index small { grid-column: auto; margin: 0; font-size: .65rem; }
+}
+
+/* Race programme: a floating masthead, centred photographic opening, then black / paper chapters. */
+.race-home { --race-accent:var(--vivid-royal,#2521a9); --race-ink:#101d50; --race-highlight:#c4e4ff; --race-paper:#f6f8ff; --guide-signal:var(--race-highlight); background:var(--race-paper); }
+.race-home .site-header { position:fixed; inset:0 0 auto; height:auto; background:transparent; border:0; box-shadow:none; pointer-events:none; }
+.race-home { --content-limit:72rem; --page-gutter:clamp(1rem,4vw,3rem); }
+.race-home .site-container { width:min(var(--content-limit),calc(100% - 2 * var(--page-gutter))); margin-inline:auto; }
+.race-home .public-card > p { max-inline-size:72ch; }
+.race-home .nav-wrap { min-height:0; height:auto; padding:clamp(16px,2.25vw,32px) 0; display:grid; grid-template-columns:1fr auto 1fr; align-items:start; }
+.race-home .nav-wrap > * { pointer-events:auto; }
+.race-home .desktop-nav { display:none; }
+.race-home .nav-wrap .site-brand { grid-column:2; grid-row:1; justify-self:center; padding:0; }
+.race-home .nav-wrap .site-brand img { display:block; object-fit:contain; border-radius:50%; background:white; }
+.race-home .site-brand small { color:inherit; }
+.race-home .mobile-menu { display:block; grid-area:1/1; justify-self:start; }
+.race-home .role-login-menu { grid-area:1/3; justify-self:end; margin:0; }
+.race-home :is(.mobile-menu,.role-login-menu) summary { border:0; border-radius:30px; background:var(--race-ink); color:white; backdrop-filter:blur(12px); padding:0 16px; }
+.race-home .mobile-menu nav { left:0; right:auto; max-height:65svh; overflow:auto; }
+.race-home .hero { min-height:100svh; background:var(--race-ink); }
+.race-home .hero-background::after { background:linear-gradient(180deg,#08184699,#0c20568f 28%,#101d509e 52%,#0b1639df); }
+.race-home .hero-grid { min-height:100svh; grid-template-rows:1fr auto; gap:1rem; align-items:center; justify-items:center; padding:15svh 0 max(.75rem,env(safe-area-inset-bottom)); }
+.race-home .hero-copy { text-align:center; width:100%; max-width:86rem; min-width:0; container-type:inline-size; }
+.race-home .poster-title { margin:0 auto 24px; font:500 clamp(2.75rem,7vw,7rem)/1.12 'Lexend Deca',Manrope,Arial,sans-serif; letter-spacing:-.035em; text-shadow:0 1px 16px #0008; }
+.race-home .poster-line:nth-child(2) { margin-top:.12em; font:400 min(10.5cqi,9rem)/1.1 'Zen Dots',Manrope,Arial,sans-serif; text-transform:uppercase; color:var(--race-highlight); letter-spacing:-.035em; }
+.race-home .hero-actions { justify-content:center; margin:0; }
+.race-home .hero-actions .landing-button { flex:0 1 auto; width:auto; min-height:45px; border:1px solid #fffc; color:white; background:var(--race-ink); border-radius:30px; padding:5px 7px 5px 15px; gap:10px; backdrop-filter:blur(8px); }
+.race-home .hero-actions a span,.chapter-arrow { display:inline-grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--race-highlight); color:var(--race-ink); }
+.race-intro { background:var(--race-accent); color:white; padding:clamp(48px,9vw,140px) max(6%,calc((100% - 1100px)/2)); border-radius:0 0 30px 30px; text-align:center; }
+.race-home .hero-actions .light { background:var(--race-accent); }
+.race-intro p { max-width:22ch; margin:0 auto .65em; font-size:clamp(32px,5vw,76px); line-height:1.04; letter-spacing:-.055em; }
+.race-intro a { color:var(--race-highlight); text-decoration:underline; text-underline-offset:4px; }
+.race-guide,.race-home .public-section { background:var(--race-paper); }
+.race-guide { padding:clamp(50px,7vw,100px) 0; }
+.race-guide h2 { font:800 clamp(40px,7vw,108px)/1 Manrope,Arial,sans-serif; letter-spacing:-.075em; margin:0 0 .5em; color:var(--race-ink); }
+.race-chapters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.race-chapters a { position:relative; isolation:isolate; display:flex; flex-direction:column; align-items:flex-start; justify-content:space-between; min-height:clamp(250px,32vw,500px); padding:clamp(16px,2vw,32px); border-radius:24px; overflow:hidden; background:var(--race-ink); color:white; text-decoration:none; }
+.race-chapters img,.race-chapters a::before { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
+.race-chapters a::before { content:''; background:linear-gradient(150deg,#0a1955cf,transparent 65%),linear-gradient(0deg,#091744ed,transparent 72%); z-index:-1; }
+.chapter-number { color:var(--race-highlight); font-weight:800; font-size:2rem; }
+.race-chapters strong { font-size:clamp(22px,2.7vw,44px); line-height:1; letter-spacing:-.05em; max-width:calc(100% - 40px); }
+.chapter-arrow { position:absolute; bottom:clamp(16px,2vw,32px); right:clamp(16px,2vw,32px); }
+.race-home .public-grid>.public-card { background:transparent; border:0; border-top:1px solid #a8b7d4; border-radius:0; box-shadow:none; padding-inline:0; }
+.race-home .public-grid>.public-card h3,.race-home .public-section h2 { color:var(--race-ink); }
+@media(max-width:760px){
+  .race-home .nav-wrap { grid-template-columns:auto 1fr auto; gap:8px; }
+  .race-home .nav-wrap .site-brand { grid-area:1/1; }
+  .race-home .mobile-menu { grid-area:1/3; }
+  .race-home .role-login-menu { grid-area:1/2; }
+  .race-home .mobile-menu nav { right:0; left:auto; }
+  .race-home .role-login-panel { position:fixed; top:70px; right:16px; }
+  .race-home .hero-grid { align-items:start; padding-top:max(150px,18svh); }
+  .race-chapters { grid-template-columns:1fr; }
+  .race-chapters a { min-height:260px; }
+}
+
+/* Public header disclosures share one readable list style, not button chips. */
+.race-home .nav-wrap details summary { font:700 1.0625rem/1.35 'DM Sans',Arial,sans-serif; }
+.race-home .nav-wrap details .header-panel {
+  box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr); gap:0;
+  width:min(20rem,calc(100vw - 2rem)); max-height:calc(100dvh - 6rem); overflow-y:auto;
+  padding:.625rem; background:white; border:1px solid #cad5ed; border-radius:1rem;
+  box-shadow:0 .75rem 2rem #101d5024; font-family:'DM Sans',Arial,sans-serif;
+}
+.race-home .header-panel strong { display:block; margin:0; padding:.5rem .75rem; color:#415780; font:700 1rem/1.4 'DM Sans',Arial,sans-serif; }
+.race-home .header-panel a + strong { border-top:1px solid #dae3f4; margin-top:.375rem; padding-top:.75rem; }
+.race-home .nav-wrap .header-panel a[href] { box-sizing:border-box; display:flex; align-items:center; justify-content:space-between; gap:.75rem; width:100%; min-height:3rem; padding:.5rem .75rem; border:0; border-radius:.5rem; color:var(--race-ink); font:600 1.1875rem/1.4 'DM Sans',Arial,sans-serif; text-decoration:none; }
+.race-home .header-panel a span { color:var(--race-accent); }
+.race-home .nav-wrap .header-panel a:is(:hover,:focus-visible,[aria-current="location"]) { color:var(--race-accent); background:#edf2ff; filter:none; }
+.race-home .nav-wrap .header-panel a:focus-visible { outline:2px solid var(--race-accent); outline-offset:-2px; }
+@media(max-width:380px){
+  .race-home .nav-wrap details summary { padding-inline:.625rem; }
+  .race-home .nav-wrap { gap:4px; }
+  .race-home .mobile-menu .header-panel { position:fixed; top:70px; right:16px; left:auto; }
+}

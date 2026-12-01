@@ -71,7 +71,7 @@ class PublicEventController
         try {
             $participants = DB::query()->fromSub(PublicParticipantController::entries(), 'eligible')
                 ->leftJoin('competition_participant_photos as photo', 'photo.participant_id', '=', 'eligible.participant_id')
-                ->select('eligible.*', 'photo.is_public')->orderBy('eligible.event_name')->orderBy('eligible.entry_code')->orderBy('eligible.last_name')->limit(200)->get();
+                ->select('eligible.*', 'photo.is_public')->orderBy('eligible.event_name')->orderBy('eligible.event_id')->orderBy('eligible.entry_code')->orderBy('eligible.last_name')->orderBy('eligible.first_name')->orderBy('eligible.participant_id')->limit(15)->get();
             $participantsAvailable = true;
         } catch (QueryException $exception) {
             report($exception);
@@ -79,7 +79,7 @@ class PublicEventController
             $participantsAvailable = false;
         }
 
-        return response()->view('landing', compact('events', 'eventsAvailable', 'matches', 'matchesAvailable', 'rankings', 'rankingsAvailable', 'points', 'pointsAvailable', 'participants', 'participantsAvailable'))->header('Cache-Control', 'no-store, private');
+        return response()->view('landing-handoff', compact('events', 'eventsAvailable', 'matches', 'matchesAvailable', 'rankings', 'rankingsAvailable', 'points', 'pointsAvailable', 'participants', 'participantsAvailable'))->header('Cache-Control', 'no-store, private');
     }
 
     public function show(int $id)

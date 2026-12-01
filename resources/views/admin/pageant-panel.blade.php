@@ -31,12 +31,58 @@
 @foreach($events as $event)
 <section id="pageant-event-{{ $event->event_id }}" data-save-anchor class="record-card pageant-event-review"><div class="pageant-review-heading"><div><span class="pageant-review-kicker">PAGEANT</span><h3>{{ $event->event_name }}</h3><p>Review saved category scores and individual judge records.</p></div><a class="btn-secondary pageant-report-link" href="{{ route('admin.pageant.report', $event->event_id) }}">Printable score report <span aria-hidden="true">↗</span></a></div>
 @if($selected === 'mr-ms-adfc' && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_advancements') && \Illuminate\Support\Facades\DB::table('competition_pageant_advancements')->where('event_id',$event->event_id)->exists())<p><a class="btn-secondary" href="{{ route('admin.pageant.top-six.report', $event->event_id) }}">Print Top 6 announcement sheets <span aria-hidden="true">↗</span></a></p>@endif
-@if($selected === 'mr-ms-adfc')<p><a class="btn-secondary" href="{{ route('admin.pageant.top-six.preview', $event->event_id) }}">Preview sample Top 6 print layout <span aria-hidden="true">↗</span></a></p>@endif
 @if($selected === 'mr-ms-adfc')
 @php $divisionCandidates = $candidates->where('event_id', $event->event_id); @endphp
 @if(!$divisionsAvailable)<div class="notice">Candidate division storage is unavailable. The administrator must provision the division table.</div>
-@elseif($divisionCandidates->isNotEmpty())<details class="pageant-divisions"><summary>Assign Mr. and Ms. divisions</summary><p>Assign every candidate explicitly. Existing scores remain unchanged.</p><form method="POST" action="{{ route('admin.pageant.divisions.store', $event->event_id) }}">@csrf @foreach($divisionCandidates as $candidate)<label>{{ $candidate->entry_code }} — {{ $candidate->first_name }} {{ $candidate->last_name }}<select name="divisions[{{ $candidate->entry_id }}]" required><option value="">Choose division</option>@foreach(['Mr','Ms'] as $division)<option value="{{ $division }}" @selected(($divisions->get($candidate->entry_id)->division ?? '') === $division)>{{ $division }}.</option>@endforeach</select></label>@endforeach<button class="btn-primary" type="submit">Save divisions</button></form></details>@endif
-@if($profilesAvailable && $divisionCandidates->isNotEmpty())<details class="pageant-divisions"><summary>Candidate production numbers and display names</summary><p>Assign divisions first. Numbers may be shared between Mr. and Ms., but not within the same division. Details cannot be changed after scoring begins.</p>@foreach($divisionCandidates as $candidate)@php $profile = $profiles->get($candidate->entry_id); @endphp<form method="POST" action="{{ route('admin.pageant-candidate.profile',$candidate->entry_id) }}">@csrf @method('PUT')<strong>{{ $candidate->first_name }} {{ $candidate->last_name }} · {{ $divisions->get($candidate->entry_id)->division ?? 'Division not assigned' }}</strong><label>Production number<input type="number" name="production_number" min="1" max="4294967295" required value="{{ $profile->production_number ?? '' }}"></label><label>Display name<input name="display_name" maxlength="150" required value="{{ $profile->display_name ?? '' }}" placeholder="Ms. Engineering"></label><button class="btn-secondary" type="submit">Save candidate</button></form>@endforeach</details>@elseif(!$profilesAvailable)<p class="pageant-help">Candidate profile storage is unavailable. Contact the administrator.</p>@endif
+@elseif($divisionCandidates->isNotEmpty())
+<details class="pageant-divisions pageant-division-settings">
+    <summary>Assign Mr. and Ms. divisions</summary>
+    <p class="division-settings-help">Choose a division for each candidate. Existing scores remain unchanged.</p>
+    <form class="division-settings-form" method="POST" action="{{ route('admin.pageant.divisions.store', $event->event_id) }}">@csrf
+        <div class="division-settings-grid">
+        @foreach($divisionCandidates as $candidate)
+            <div class="division-settings-card">
+                <div class="division-settings-identity"><span class="division-settings-number">{{ $candidate->entry_code }}</span><strong>{{ $candidate->first_name }} {{ $candidate->last_name }}</strong></div>
+                <label for="candidate-division-{{ $candidate->entry_id }}">Division</label>
+                <select id="candidate-division-{{ $candidate->entry_id }}" name="divisions[{{ $candidate->entry_id }}]" required>
+                    <option value="">Choose division</option>
+                    @foreach(['Mr','Ms'] as $division)<option value="{{ $division }}" @selected(($divisions->get($candidate->entry_id)->division ?? '') === $division)>{{ $division }}.</option>@endforeach
+                </select>
+            </div>
+        @endforeach
+        </div>
+        <div class="division-settings-actions"><button class="btn-primary" type="submit">Save divisions</button></div>
+    </form>
+</details>@endif
+@if($profilesAvailable && $divisionCandidates->isNotEmpty())
+<details class="pageant-divisions pageant-candidate-settings">
+    <summary>Candidate production numbers and display names</summary>
+    <div class="candidate-settings-intro">
+        <p>Assign divisions first. Numbers can be shared between Mr. and Ms., but not within the same division. Details cannot be changed after scoring begins.</p>
+        <p>Photos are shared across the participant’s events. Replacing one removes its public approval. JPG, PNG or WebP, up to 2 MB.</p>
+    </div>
+    <div class="candidate-settings-list">
+    @foreach($divisionCandidates as $candidate)
+        @php $profile = $profiles->get($candidate->entry_id); $division = $divisions->get($candidate->entry_id)->division ?? null; @endphp
+        <article class="candidate-settings-card" aria-labelledby="candidate-settings-{{ $candidate->entry_id }}">
+            <header class="candidate-settings-header">
+                <div><span class="candidate-settings-kicker">CANDIDATE</span><h4 id="candidate-settings-{{ $candidate->entry_id }}">{{ $candidate->first_name }} {{ $candidate->last_name }}</h4></div>
+                <span class="candidate-settings-division">{{ $division ? $division.'. division' : 'Division not assigned' }}</span>
+            </header>
+            <form class="candidate-settings-details" method="POST" action="{{ route('admin.pageant-candidate.profile',$candidate->entry_id) }}">@csrf @method('PUT')
+                <label>Production number<input type="number" name="production_number" min="1" max="4294967295" required value="{{ $profile->production_number ?? '' }}"></label>
+                <label>Display name<x-pageant-display-name :division="$division" :value="$profile->display_name ?? ''" /></label>
+                <button class="btn-secondary" type="submit">Save candidate</button>
+            </form>
+            <form class="candidate-settings-photo" method="POST" enctype="multipart/form-data" action="{{ route('admin.participant-photo.store', $candidate->participant_id) }}">@csrf
+                <label>Candidate photo <span>Choose a JPG, PNG or WebP image</span><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required></label>
+                <button class="btn-secondary" type="submit">Upload photo</button>
+            </form>
+        </article>
+    @endforeach
+    </div>
+</details>
+@elseif(!$profilesAvailable)<p class="pageant-help">Candidate profile storage is unavailable. Contact the administrator.</p>@endif
 @endif
 @php
     $eventCategories = $categories->where('event_id', $event->event_id);
@@ -73,7 +119,8 @@
 <thead><tr><th scope="col">Production number <small>(entry code)</small></th><th scope="col">Candidate name</th>@foreach($eventJudges as $judge)<th scope="col" class="pageant-judge-score">{{ $judge->label }} score</th>@endforeach</tr></thead>
 <tbody>
 @forelse($divisionCandidates as $candidate)
-<tr><td>{{ $profiles->get($candidate->entry_id)->production_number ?? $candidate->entry_code }}</td><th scope="row">{{ $profiles->get($candidate->entry_id)->display_name ?? ($candidate->first_name.' '.$candidate->last_name) }}</th>
+@php $candidateName = $profiles->get($candidate->entry_id)->display_name ?? ($candidate->first_name.' '.$candidate->last_name); @endphp
+<tr><td>{{ $profiles->get($candidate->entry_id)->production_number ?? $candidate->entry_code }}</td><th scope="row"><span class="pageant-candidate-identity"><span class="pageant-candidate-photo">@if(in_array($candidate->participant_id, $photoParticipantIds))<a href="{{ route('admin.participant-photo.show', $candidate->participant_id) }}" data-candidate-photo data-candidate-name="{{ $candidateName }}" aria-label="View photo of {{ $candidateName }}"><img src="{{ route('admin.participant-photo.show', $candidate->participant_id) }}" alt="" loading="lazy" onerror="this.parentElement.hidden=true;this.parentElement.nextElementSibling.hidden=false"></a>@endif<span @if(in_array($candidate->participant_id, $photoParticipantIds)) hidden @endif>No photo</span></span><span>{{ $candidateName }}</span></span></th>
 @foreach($eventJudges as $judge)
 @php
     $score = $categoryScores->where('entry_id', $candidate->entry_id)->where('judge_id', $judge->id)->first();
@@ -90,4 +137,4 @@
 <form method="POST" action="{{ route('admin.pageant.categories.close', $currentCategory->id) }}" data-category-close data-confirm-message="Save this category and proceed? Scores cannot be edited afterward.">@csrf<button class="btn-primary" type="submit">Save category and proceed</button></form>
 @else<div class="pageant-review-complete"><strong>All categories saved</strong>@if($selected === 'mr-ms-adfc' && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_advancements') && \Illuminate\Support\Facades\DB::table('competition_pageant_advancements')->where('event_id',$event->event_id)->exists())<p>Final Q&amp;A started from zero. Preliminary totals do not carry over.</p><a href="{{ route('admin.pageant.final-review', $event->event_id) }}">Review provisional final standings →</a>@else<p>Review weighted totals if the categories were created from weighted criteria and have roster snapshots. Older categories may require migration review.</p><a href="{{ route('admin.pageant.weighted-totals', $event->event_id) }}">Review weighted totals →</a>@endif</div>@endif
 @endif</section>@endforeach
-</x-card></div><script defer src="{{ asset('pageant-live-scores.js') }}?v={{ filemtime(public_path('pageant-live-scores.js')) }}"></script></x-layout>
+</x-card></div><dialog class="pageant-photo-dialog" aria-labelledby="pageant-photo-title" data-photo-dialog><div class="pageant-photo-dialog-header"><h2 id="pageant-photo-title" data-photo-title>Candidate photo</h2><button type="button" data-photo-close aria-label="Close candidate photo">×</button></div><img data-photo-image alt=""><p data-photo-error hidden role="status">This photo could not be loaded.</p></dialog><script defer src="{{ asset('pageant-photo-modal.js') }}?v={{ filemtime(public_path('pageant-photo-modal.js')) }}"></script><script defer src="{{ asset('pageant-live-scores.js') }}?v={{ filemtime(public_path('pageant-live-scores.js')) }}"></script></x-layout>

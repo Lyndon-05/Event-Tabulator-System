@@ -24,6 +24,10 @@ class PageantCandidateProfileController
                 abort_unless($candidate,404);
                 $division = DB::table('competition_pageant_divisions')->where('entry_id',$entry)->lockForUpdate()->value('division');
                 if (!in_array($division,['Mr','Ms'],true)) throw ValidationException::withMessages(['production_number'=>'Assign the candidate to Mr. or Ms. before setting a production number.']);
+                $departments = ['Hospitality Management', 'Computer Studies', 'Tourism Management', 'Engineering', 'AB', 'Criminology', 'Basic Education', 'Accountancy'];
+                $options = array_map(fn ($department) => $division.'. '.$department, $departments);
+                $currentName = DB::table('competition_pageant_candidate_profiles')->where('entry_id', $entry)->value('display_name');
+                if (!in_array($data['display_name'], $options, true) && $data['display_name'] !== $currentName) throw ValidationException::withMessages(['display_name'=>'Choose a display name from the list.']);
                 if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c','c.id','=','s.category_id')->where('c.event_id',$event->event_id)->exists() || DB::table('competition_pageant_categories')->where('event_id',$event->event_id)->whereNotNull('closed_at')->exists()) throw ValidationException::withMessages(['production_number'=>'Candidate display details cannot be changed after scoring has started.']);
                 DB::table('competition_pageant_candidate_profiles')->updateOrInsert(['entry_id'=>$entry], ['event_id'=>$event->event_id,'division'=>$division,'production_number'=>$data['production_number'],'display_name'=>trim($data['display_name']),'updated_by'=>$request->session()->get('admin_id') ?: $request->session()->get('staff_id'),'updated_at'=>now()]);
             });

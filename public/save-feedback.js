@@ -1,6 +1,19 @@
 (() => {
     const key = 'adfc-save-position';
     const storage = (() => { try { return window.sessionStorage; } catch (_) { return null; } })();
+    document.addEventListener('invalid', event => {
+        const form = event.target.form;
+        if (!form || (form.method || 'get').toLowerCase() === 'get') return;
+        let notice = form.querySelector('[data-invalid-feedback]');
+        if (!notice) {
+            notice = document.createElement('p');
+            notice.setAttribute('data-invalid-feedback', '');
+            notice.setAttribute('role', 'alert');
+            notice.className = 'save-invalid-feedback';
+            notice.textContent = 'Not saved. Please complete or correct the highlighted fields and try again.';
+            form.prepend(notice);
+        }
+    }, true);
     document.addEventListener('submit', event => {
         if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
         const form = event.target;
@@ -16,6 +29,7 @@
     });
     document.addEventListener('DOMContentLoaded', () => {
         const feedback = document.querySelector('[data-save-feedback]');
+        document.querySelector('[data-server-save-error]')?.focus();
         let saved = null;
         try { saved = JSON.parse(storage?.getItem(key) || 'null'); storage?.removeItem(key); } catch (_) {}
         if (feedback) {
@@ -33,7 +47,6 @@
             }
             const dismiss = () => { feedback.hidden = true; };
             feedback.querySelector('[data-dismiss-feedback]')?.addEventListener('click', dismiss);
-            setTimeout(dismiss, 2000);
         }
     });
 })();

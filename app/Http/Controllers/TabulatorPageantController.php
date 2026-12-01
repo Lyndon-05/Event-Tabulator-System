@@ -7,6 +7,27 @@ use Illuminate\Support\Facades\DB;
 
 class TabulatorPageantController
 {
+    public function candidatePhoto(Request $request, int $judge, int $entry)
+    {
+        $user = $request->attributes->get('staffUser');
+        abort_unless($user && $user->role === 'Tabulator', 403);
+        abort_unless(\Illuminate\Support\Facades\Schema::hasTable('competition_participant_photos'), 404);
+        $candidate = DB::table('competition_pageant_panel_judges as j')
+            ->join('competitions as e', 'e.event_id', '=', 'j.event_id')
+            ->join('competition_entries as en', 'en.event_id', '=', 'j.event_id')
+            ->join('competition_participants as p', 'p.participant_id', '=', 'en.participant_id')
+            ->join('competition_participant_photos as photo', 'photo.participant_id', '=', 'p.participant_id')
+            ->where('j.id', $judge)->where('j.active_user_id', $user->user_id)->whereNull('j.deleted_at')
+            ->whereRaw('LOWER(TRIM(e.event_category)) = ?', ['pageant'])
+            ->where('en.entry_id', $entry)->where('en.status', 'Registered')->whereNull('en.team_id')->whereNotNull('p.student_id')
+            ->select('photo.filename')->first();
+        $filename = $candidate->filename ?? null;
+        abort_unless($filename && preg_match('/\A[a-f0-9]{32}\.(jpg|png|webp)\z/', $filename), 404);
+        $disk = ParticipantPhotoController::disk();
+        abort_unless($disk->exists($filename), 404);
+        return $disk->response($filename, null, ['Cache-Control'=>'private, no-store', 'X-Content-Type-Options'=>'nosniff']);
+    }
+
     public function currentCategory(Request $request, int $judge)
     {
         $user = $request->attributes->get('staffUser');
@@ -68,6 +89,8 @@ class TabulatorPageantController
         $allOpen = DB::table('competition_pageant_categories')->whereIn('event_id', $events->pluck('event_id'))->whereNull('closed_at')->distinct()->pluck('event_id');
         $events = $events->reject(fn ($event) => $allConfigured->contains($event->event_id) && !$allOpen->contains($event->event_id))->values();
         $panelCandidates = DB::table('competition_entries as en')->join('competition_participants as p', 'p.participant_id', '=', 'en.participant_id')->whereIn('en.event_id', $panelJudges->pluck('event_id'))->where('en.status', 'Registered')->whereNull('en.team_id')->whereNotNull('p.student_id')->select('en.entry_id', 'en.entry_code', 'en.event_id', 'p.first_name', 'p.last_name')->orderBy('en.entry_code')->get();
+        $photoEntryIds = \Illuminate\Support\Facades\Schema::hasTable('competition_participant_photos')
+            ? DB::table('competition_entries as en')->join('competition_participant_photos as photo', 'photo.participant_id', '=', 'en.participant_id')->whereIn('en.entry_id', $panelCandidates->pluck('entry_id'))->pluck('en.entry_id')->all() : [];
         $advancementPending = [];
         foreach ($panelCategories->groupBy('event_id') as $eventId => $eventCategories) {
             $currentCategory = $eventCategories->first();
@@ -94,6 +117,6 @@ class TabulatorPageantController
         $sheetLocks = $sheetLocksAvailable ? DB::table('competition_pageant_sheet_locks')->whereIn('judge_id', $panelJudges->pluck('id'))->get() : collect();
         $divisionLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_division_sheet_locks');
         $divisionLocks = $divisionLocksAvailable ? DB::table('competition_pageant_division_sheet_locks')->whereIn('judge_id', $panelJudges->pluck('id'))->get() : collect();
-        return response()->view('staff.pageants', compact('user', 'events', 'entries', 'pairs', 'rounds', 'criteria', 'candidates', 'submitted', 'pageantName', 'activePageant', 'panelJudges', 'panelCategories', 'panelCandidates', 'panelScores', 'sheetLocks', 'sheetLocksAvailable', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'advancementPending'))->header('Cache-Control', 'no-store, private');
+        return response()->view('staff.pageants', compact('user', 'events', 'entries', 'pairs', 'rounds', 'criteria', 'candidates', 'submitted', 'pageantName', 'activePageant', 'panelJudges', 'panelCategories', 'panelCandidates', 'panelScores', 'sheetLocks', 'sheetLocksAvailable', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'advancementPending', 'photoEntryIds'))->header('Cache-Control', 'no-store, private');
     }
 }

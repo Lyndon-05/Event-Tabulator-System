@@ -23,7 +23,10 @@ class PageantPanelController
         $categories = DB::table('competition_pageant_categories')->whereIn('event_id', $events->pluck('event_id'))->orderBy('category_order')->get();
         $candidates = DB::table('competition_entries as e')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')
             ->whereIn('e.event_id', $events->pluck('event_id'))->where('e.status', 'Registered')->whereNull('e.team_id')->whereNotNull('p.student_id')
-            ->select('e.entry_id', 'e.event_id', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->get();
+            ->select('e.entry_id', 'e.event_id', 'e.entry_code', 'p.participant_id', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->get();
+        $photoParticipantIds = \Illuminate\Support\Facades\Schema::hasTable('competition_participant_photos')
+            ? DB::table('competition_participant_photos')->whereIn('participant_id', $candidates->pluck('participant_id'))->pluck('participant_id')->all()
+            : [];
         $scores = DB::table('competition_pageant_category_scores as s')->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')->join('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')->whereIn('s.category_id', $categories->pluck('id'))->whereIn('j.event_id', $events->pluck('event_id'))->whereIn('e.event_id', $events->pluck('event_id'))->select('s.*', 'j.label as judge_label', 'e.entry_code', 'p.first_name', 'p.last_name')->orderBy('e.entry_code')->orderBy('j.label')->get();
         $sheetLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks');
         $sheetUnlocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_unlocks');
@@ -47,7 +50,7 @@ class PageantPanelController
             }
         }
         $judges = $judges->whereIn('event_id', $events->pluck('event_id'));
-        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles'));
+        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles', 'photoParticipantIds'));
     }
 
     public function store(Request $request)

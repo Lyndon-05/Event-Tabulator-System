@@ -5,12 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Explore ADFC events, results, and the event tabulation system.">
     <title>ADFC Event Tabulation System</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ asset('vendor/offline/fonts.css') }}">
     <link rel="stylesheet" href="{{ asset('landing.css') }}?v={{ filemtime(public_path('landing.css')) }}">
     <link rel="stylesheet" href="{{ asset('event-schedule.css') }}?v={{ filemtime(public_path('event-schedule.css')) }}">
-    <script defer src="https://unpkg.com/lucide@latest"></script>
+    <script defer src="{{ asset('vendor/offline/lucide-1.84.0.min.js') }}"></script>
 <link rel="stylesheet" href="{{ asset('action-buttons.css') }}?v={{ filemtime(public_path('action-buttons.css')) }}"></head>
 <body>
     <x-cookie-notice />

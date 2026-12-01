@@ -33,6 +33,18 @@ checkParticipants(str_contains(getPage('/events/3')->getContent(),'No participan
 checkParticipants(getPage('/events/2')->getStatusCode()===404,'unpublished event unavailable');
 $selection=getPage('/participants/event?event=1');
 checkParticipants($selection->isRedirect() && str_contains($selection->headers->get('Location'),'/events/1#participants-heading'),'event selector opens event participant list');
+$directory=getPage('/participants/all'); $directoryHtml=$directory->getContent();
+$landing=getPage('/'); $landingHtml=$landing->getContent();
+checkParticipants($landing->getStatusCode()===200 && substr_count($landingHtml,'data-candidate-photo')===1 && str_contains($landingHtml,'participant-post-photo') && str_contains($landingHtml,'data-photo-dialog') && !str_contains($landingHtml,'/events/1/participants/2/photo'), 'landing photo cards and viewer preserve photo approval');
+checkParticipants($directory->getStatusCode()===200 && str_contains($directoryHtml,'Public Candidate') && str_contains($directoryHtml,'Private Photo') && str_contains($directoryHtml,'Team Member'), 'directory includes eligible individuals and team members');
+checkParticipants(!str_contains($directoryHtml,'Hidden Candidate') && !str_contains($directoryHtml,'Withdrawn Candidate') && str_contains($directoryHtml,'/events/1/participants/1/photo') && !str_contains($directoryHtml,'/events/1/participants/2/photo'), 'directory preserves registration, publication and photo privacy');
+checkParticipants(substr_count($directoryHtml,'data-candidate-photo')===1 && str_contains($directoryHtml,'data-photo-dialog') && str_contains($directoryHtml,'No photo'), 'only approved photos offer the photo viewer');
+for ($i=10; $i<40; $i++) { DB::table('competition_participants')->insert(['participant_id'=>$i,'first_name'=>'Extra','last_name'=>'Participant'.$i]); DB::table('competition_entries')->insert(['event_id'=>1,'participant_id'=>$i,'team_id'=>null,'entry_code'=>sprintf('%02d',$i),'status'=>'Registered']); }
+$preview=getPage('/')->getContent();
+checkParticipants(substr_count($preview,'class="public-participant participant-post"')===15 && str_contains($preview,'up to 15 registered entries') && !str_contains($preview,'Participant39') && str_contains($preview,'/participants/all'), 'landing preview is limited to 15 entries and links to full directory');
+$page1=getPage('/participants/all')->getContent(); $page2=getPage('/participants/all?page=2')->getContent();
+checkParticipants(str_contains($page1,'Page 1 of 2') && str_contains($page1,'Next') && str_contains($page2,'Participant39') && str_contains($page2,'Page 2 of 2'), 'directory paginates all eligible entries');
 Schema::drop('competition_participant_photos');
 checkParticipants(str_contains(getPage('/events/1')->getContent(),'Participant information is currently unavailable'),'participant outage distinguished from empty');
+checkParticipants(getPage('/participants/all')->getStatusCode()===503, 'directory reports unavailable storage');
 echo "\n$failures failures\n"; exit($failures ? 1 : 0);

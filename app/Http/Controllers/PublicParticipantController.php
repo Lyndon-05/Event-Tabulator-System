@@ -8,6 +8,23 @@ use Illuminate\Support\Facades\Storage;
 
 class PublicParticipantController
 {
+    public function index()
+    {
+        try {
+            $participants = DB::query()->fromSub(self::entries(), 'eligible')
+                ->leftJoin('competition_participant_photos as photo', 'photo.participant_id', '=', 'eligible.participant_id')
+                ->select('eligible.*', 'photo.is_public')
+                ->orderBy('eligible.event_name')->orderBy('eligible.event_id')->orderBy('eligible.entry_code')
+                ->orderBy('eligible.last_name')->orderBy('eligible.first_name')->orderBy('eligible.participant_id')
+                ->paginate(24);
+        } catch (QueryException $exception) {
+            report($exception);
+            return response('Participant information is currently unavailable. Please check back later.', 503)->header('Cache-Control', 'no-store, private');
+        }
+
+        return response()->view('public.participants', compact('participants'))->header('Cache-Control', 'no-store, private');
+    }
+
     public static function entries()
     {
         $base = DB::table('competition_entries as en')
