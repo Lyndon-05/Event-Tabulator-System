@@ -21,3 +21,9 @@ DB::table('competition_pageant_divisions')->where('entry_id',2)->delete();
 $unassigned=(new App\Http\Controllers\PageantScoreReportController())->show(1)->getContent();
 if (!str_contains($unassigned,'Division not assigned') || !str_contains($unassigned,'Candidate Two')) throw new RuntimeException('Unassigned candidate omitted from report');
 echo "PASS report groups one candidate row with judge columns and uses pageant display name\n";
+$specific = (new App\Http\Controllers\PageantScoreReportController())->category($categories[0]->id);
+$specificBody = $specific->getContent();
+if (!str_contains($specificBody, 'Best in Swimsuit') || str_contains($specificBody, 'Best in School Uniform') || !str_contains($specificBody, 'Mr. Engineering') || !str_contains($specificBody, 'Score change history')) throw new RuntimeException('Category report leaked other categories or omitted scores');
+if (!str_contains($specific->headers->get('Cache-Control'), 'no-store')) throw new RuntimeException('Category report cache control missing');
+try { (new App\Http\Controllers\PageantScoreReportController())->category(999999); throw new RuntimeException('Unknown category report accepted'); } catch (Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e) {}
+echo "PASS individual category report scopes scores and history\n";

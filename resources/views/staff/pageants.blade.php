@@ -1,6 +1,6 @@
 <x-staff-shell :user="$user" :title="$pageantName ?? 'Pageants'" active="pageants" :active-pageant="$activePageant">
 <link rel="stylesheet" href="{{ asset('pageant-score-sheet.css') }}?v={{ filemtime(public_path('pageant-score-sheet.css')) }}">
-<div class="pageant-workspace">
+<div class="pageant-workspace" data-pageant-draft-user="{{ $user->user_id }}">
 <div class="staff-page-heading"><div><span class="staff-kicker">TABULATOR WORKSPACE</span><h1>{{ $pageantName ?? 'Pageants' }}</h1><p>Review pageant events assigned to you and their recorded results.</p></div></div>
 <section class="staff-card"><p>Enter scores from your assigned judge's paper sheet for the current category. Final rankings are not calculated here.</p></section>
 @foreach($panelJudges as $judge)
@@ -74,6 +74,7 @@
 @empty @if($panelJudges->isEmpty() && $pairs->isEmpty())<div class="staff-card">No {{ $pageantName ?? 'pageant' }} events or judge assignments are assigned to you.</div>@endif @endforelse
 </div>
 </div>
+<script defer src="{{ asset('pageant-sheet-drafts.js') }}?v={{ filemtime(public_path('pageant-sheet-drafts.js')) }}"></script>
 <script defer src="{{ asset('pageant-sheet-guard.js') }}?v={{ filemtime(public_path('pageant-sheet-guard.js')) }}"></script>
 <script defer src="{{ asset('pageant-category-watch.js') }}?v={{ filemtime(public_path('pageant-category-watch.js')) }}"></script>
 </x-staff-shell>

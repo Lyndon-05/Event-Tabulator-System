@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const help = lock.querySelector('[data-pageant-lock-help]');
         const inputs = [...form.querySelectorAll('input[name^="scores["]')];
         const initial = inputs.map(input => input.value);
-        let dirty = false;
+        let dirty = form.hasAttribute('data-pageant-restored');
         const changed = () => inputs.some((input, index) => input.value !== initial[index]);
         const update = () => {
             dirty = dirty || changed();

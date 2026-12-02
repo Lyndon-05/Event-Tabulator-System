@@ -76,6 +76,7 @@ Route::middleware(Administrator::class)->group(function () {
     Route::post('/admin/pageant-categories/{category}/unlock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'unlockSheet'])->whereNumber('category')->name('admin.pageant.categories.unlock-sheet');
     Route::get('/admin/pageant-categories/{category}/summary', [\App\Http\Controllers\PageantCategorySummaryController::class, 'show'])->whereNumber('category')->name('admin.pageant.categories.summary');
     Route::get('/admin/pageants/{event}/score-report', [\App\Http\Controllers\PageantScoreReportController::class, 'show'])->whereNumber('event')->name('admin.pageant.report');
+    Route::get('/admin/pageant-categories/{category}/score-report', [\App\Http\Controllers\PageantScoreReportController::class, 'category'])->whereNumber('category')->name('admin.pageant.categories.report');
     Route::get('/admin/pageant-categories/{category}/live-scores', [\App\Http\Controllers\PageantCategoryController::class, 'liveScores'])->whereNumber('category')->name('admin.pageant.categories.live-scores');
     Route::post('/admin/pageant-events/{event}/categories', [\App\Http\Controllers\PageantCategoryController::class, 'setup'])->whereNumber('event')->name('admin.pageant.categories.setup');
     Route::post('/admin/pageant-categories/{category}/close', [\App\Http\Controllers\PageantCategoryController::class, 'close'])->whereNumber('category')->name('admin.pageant.categories.close');

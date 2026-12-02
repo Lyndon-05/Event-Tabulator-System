@@ -90,6 +90,7 @@
 @if($eventCategories->isEmpty())
 <form method="POST" action="{{ route('admin.pageant.categories.setup', $event->event_id) }}" data-confirm-message="Create categories from the current criteria? The copied settings cannot be changed here afterward.">@csrf<p>Set up the criteria for this pageant first. Each criterion becomes a category using its saved name, maximum score, order and weight. Weights must total 100%.</p><a class="btn-secondary" href="{{ route('page','criteria') }}">Manage criteria</a><button class="btn-primary" type="submit">Create categories from criteria</button></form>
 @else
+<div class="pageant-saved-summaries"><div class="pageant-review-section-heading"><div><span class="pageant-review-kicker">PRINTABLE REPORTS</span><h4>Portions and award categories</h4><p>Print the recorded judge scores for an individual category. Reports do not determine winners.</p></div></div><div class="pageant-review-links">@foreach($eventCategories as $reportCategory)<a href="{{ route('admin.pageant.categories.report', $reportCategory->id) }}"><span><strong>{{ $reportCategory->name }}</strong><small>{{ $reportCategory->closed_at ? 'Saved / locked' : 'Open / provisional' }} · Print score report</small></span><span aria-hidden="true">↗</span></a>@endforeach</div></div>
 @php
     $currentCategory = $eventCategories->whereNull('closed_at')->first();
 @endphp

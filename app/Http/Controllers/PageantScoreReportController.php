@@ -7,18 +7,26 @@ use Illuminate\Support\Facades\Schema;
 
 class PageantScoreReportController
 {
-    public function show(int $event)
+    public function category(int $category)
+    {
+        $event = DB::table('competition_pageant_categories')->where('id', $category)->value('event_id');
+        abort_if($event === null, 404);
+        return $this->show((int) $event, $category);
+    }
+
+    public function show(int $event, ?int $categoryId = null)
     {
         $pageant = DB::table('competitions')->where('event_id', $event)->first();
         abort_unless($pageant && strtolower(trim((string) $pageant->event_category)) === 'pageant', 404);
-        $categories = DB::table('competition_pageant_categories')->where('event_id', $event)->orderBy('category_order')->get();
+        $categories = DB::table('competition_pageant_categories')->where('event_id', $event)->when($categoryId !== null, fn ($query) => $query->where('id', $categoryId))->orderBy('category_order')->get();
+        abort_if($categoryId !== null && $categories->isEmpty(), 404);
         $scores = DB::table('competition_pageant_category_scores as s')
             ->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')
             ->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')
             ->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')
             ->leftJoin('competition_participants as p', 'p.participant_id', '=', 'e.participant_id')
             ->leftJoin('users as u', 'u.user_id', '=', 's.recorded_by')
-            ->where('c.event_id', $event)->where('j.event_id', $event)->where('e.event_id', $event)
+            ->where('c.event_id', $event)->where('j.event_id', $event)->where('e.event_id', $event)->when($categoryId !== null, fn ($query) => $query->where('c.id', $categoryId))
             ->select('s.*', 'j.label as judge_label', 'j.deleted_at as judge_deleted_at', 'e.entry_code', 'e.status as entry_status', 'p.first_name', 'p.last_name', 'u.full_name as recorder_name')
             ->orderBy('e.entry_code')->orderBy('j.label')->get();
         $profilesAvailable = Schema::hasTable('competition_pageant_candidate_profiles');
@@ -65,7 +73,7 @@ class PageantScoreReportController
             ->join('competition_pageant_panel_judges as j', 'j.id', '=', 's.judge_id')
             ->join('competition_entries as e', 'e.entry_id', '=', 's.entry_id')
             ->leftJoin('users as u', 'u.user_id', '=', 'a.changed_by')
-            ->where('c.event_id', $event)->where('j.event_id', $event)->where('e.event_id', $event)
+            ->where('c.event_id', $event)->where('j.event_id', $event)->where('e.event_id', $event)->when($categoryId !== null, fn ($query) => $query->where('c.id', $categoryId))
             ->select('a.*', 'c.name as category_name', 'j.label as judge_label', 'e.entry_code', 'u.full_name as actor_name')
             ->orderBy('a.changed_at')->orderBy('a.id')->get() : collect();
         $unlocksAvailable = Schema::hasTable('competition_pageant_sheet_unlocks');
@@ -73,11 +81,11 @@ class PageantScoreReportController
             ->join('competition_pageant_categories as c', 'c.id', '=', 'h.category_id')
             ->join('competition_pageant_panel_judges as j', 'j.id', '=', 'h.judge_id')
             ->leftJoin('users as u', 'u.user_id', '=', 'h.unlocked_by')
-            ->where('c.event_id', $event)->where('j.event_id', $event)
+            ->where('c.event_id', $event)->where('j.event_id', $event)->when($categoryId !== null, fn ($query) => $query->where('c.id', $categoryId))
             ->select('h.*', 'c.name as category_name', 'j.label as judge_label', 'u.full_name as actor_name')
             ->orderBy('h.unlocked_at')->orderBy('h.id')->get() : collect();
         $divisionUnlocksAvailable = Schema::hasTable('competition_pageant_division_unlocks');
-        $divisionUnlocks = $divisionUnlocksAvailable ? DB::table('competition_pageant_division_unlocks as h')->join('competition_pageant_categories as c','c.id','=','h.category_id')->join('competition_pageant_panel_judges as j','j.id','=','h.judge_id')->leftJoin('users as u','u.user_id','=','h.unlocked_by')->where('c.event_id',$event)->where('j.event_id',$event)->select('h.*','c.name as category_name','j.label as judge_label','u.full_name as actor_name')->orderBy('h.unlocked_at')->orderBy('h.id')->get() : collect();
+        $divisionUnlocks = $divisionUnlocksAvailable ? DB::table('competition_pageant_division_unlocks as h')->join('competition_pageant_categories as c','c.id','=','h.category_id')->join('competition_pageant_panel_judges as j','j.id','=','h.judge_id')->leftJoin('users as u','u.user_id','=','h.unlocked_by')->where('c.event_id',$event)->where('j.event_id',$event)->when($categoryId !== null, fn ($query) => $query->where('c.id', $categoryId))->select('h.*','c.name as category_name','j.label as judge_label','u.full_name as actor_name')->orderBy('h.unlocked_at')->orderBy('h.id')->get() : collect();
         $backSelection = \App\Support\PageantNames::currentSelection($pageant->event_name, (int)$pageant->event_id);
         return response()->view('admin.pageant-score-report', compact('pageant', 'categories', 'scores', 'scoreTables', 'profilesAvailable', 'isMrMs', 'divisionsAvailable', 'audit', 'auditAvailable', 'unlocks', 'unlocksAvailable', 'divisionUnlocks', 'divisionUnlocksAvailable', 'backSelection'))->header('Cache-Control', 'no-store, private');
     }

@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const inputs = [...form.querySelectorAll('input[name^="scores["]')];
         const initial = inputs.map(input => input.value);
         inputs.forEach(input => input.addEventListener('input', () => {
-            if (inputs.some((item, index) => item.value !== initial[index])) dirtyForms.add(form);
+            if (form.hasAttribute('data-pageant-restored') || inputs.some((item, index) => item.value !== initial[index])) dirtyForms.add(form);
             else dirtyForms.delete(form);
         }));
         form.addEventListener('submit', event => { if (!event.defaultPrevented) saving = true; });
