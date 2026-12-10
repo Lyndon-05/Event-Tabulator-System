@@ -1,10 +1,11 @@
 <x-layout title="Pageants" subtitle="Manage pageant judges, tabulators and category scoring.">
 <link rel="stylesheet" href="{{ asset('pageant-panel.css') }}?v={{ filemtime(public_path('pageant-panel.css')) }}">
+<link rel="stylesheet" href="{{ asset('pageant-top-six-settings.css') }}?v={{ filemtime(public_path('pageant-top-six-settings.css')) }}">
 <div class="pageant-admin">
 <nav aria-label="Choose a pageant" class="workspace-actions-buttons">@foreach($names as $key => $label)<a class="{{ $selected === $key ? 'btn-primary' : 'btn-secondary' }}" href="{{ route('admin.pageant-panel.index', ['pageant'=>$key]) }}" @if($selected === $key) aria-current="page" @endif>{{ $label }}</a>@endforeach</nav>
 @if($editions->count() > 1)<form method="GET" action="{{ route('admin.pageant-panel.index') }}" class="pageant-edition-picker"><input type="hidden" name="pageant" value="{{ $selected }}"><label>Choose an event edition<select name="event" required><option value="">Select an edition</option>@foreach($editions as $option)<option value="{{ $option->event_id }}" @selected($edition && $edition->event_id == $option->event_id)>{{ $option->event_name }} · {{ $option->event_date ?: 'Date not announced' }} · #{{ $option->event_id }}</option>@endforeach</select></label><button type="submit" class="btn-secondary">Open edition</button></form>@endif
 @if($editions->isEmpty())<div class="notice">No matching {{ $names[$selected] }} event exists. Create it in Event Management and use the Pageant category.</div>@elseif(!$edition)<div class="notice">Choose an edition to manage its judges and scores.</div>@endif
-<div class="notice"><p>Judges do not need accounts. Each judge has one primary tabulator and one backup. Categories are scored in order; scores are not final results.</p></div>
+<div class="notice"><p>Judges do not need accounts. Each judge has one primary tabulator and one backup. You may add or remove judges between categories before the next category has scores or locked sheets; saved category rosters remain unchanged. Categories are scored in order; scores are not final results.</p></div>
 <x-card title="Add judge">
 @if($events->count() === 1)
 <form method="POST" action="{{ route('admin.pageant-panel.store', ['pageant'=>$selected]) }}" class="form-grid">@csrf
@@ -30,19 +31,31 @@
 <x-card title="Pageant categories and scores">
 @foreach($events as $event)
 <section id="pageant-event-{{ $event->event_id }}" data-save-anchor class="record-card pageant-event-review"><div class="pageant-review-heading"><div><span class="pageant-review-kicker">PAGEANT</span><h3>{{ $event->event_name }}</h3><p>Review saved category scores and individual judge records.</p></div><a class="btn-secondary pageant-report-link" href="{{ route('admin.pageant.report', $event->event_id) }}">Printable score report <span aria-hidden="true">↗</span></a></div>
-@if($selected === 'mr-ms-adfc' && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_advancements') && \Illuminate\Support\Facades\DB::table('competition_pageant_advancements')->where('event_id',$event->event_id)->exists())<p><a class="btn-secondary" href="{{ route('admin.pageant.top-six.report', $event->event_id) }}">Print Top 6 announcement sheets <span aria-hidden="true">↗</span></a></p>@endif
+@if(\App\Support\PageantNames::is($event->event_name, 'mr-ms-adfc'))<x-pageant-top-six-settings :event="$event" />@endif
+<details class="pageant-theme-settings">
+    <summary class="pageant-theme-summary"><span class="pageant-theme-summary-icon" aria-hidden="true">✦</span><span class="pageant-theme-summary-text"><strong>Tabulator score-sheet background</strong><small>Customize the scoring workspace for this event</small></span><span class="pageant-theme-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="pageant-theme-content"><p class="pageant-theme-intro">Choose a preset or upload your own image. Tabulators see the change after reloading; scores are not affected.</p>
+    @if($sheetThemesAvailable)
+        <form class="pageant-theme-form" method="POST" action="{{ route('admin.pageant.sheet-theme.update', $event->event_id) }}">@csrf @method('PUT')
+            <fieldset><legend>Choose a background</legend><div class="pageant-theme-options">@foreach(\App\Support\PageantSheetTheme::OPTIONS as $themeKey => $themeLabel)@if($themeKey !== 'custom' || in_array($event->event_id, $sheetImages))<label class="pageant-theme-option"><input type="radio" name="theme" value="{{ $themeKey }}" @checked(\App\Support\PageantSheetTheme::safe($sheetThemes->get($event->event_id)) === $themeKey)><span class="pageant-theme-swatch pageant-theme-swatch-{{ $themeKey }}" aria-hidden="true"><span></span></span><span class="pageant-theme-name">{{ $themeLabel }}</span></label>@endif @endforeach</div></fieldset>
+            <div class="pageant-theme-actions"><button type="submit" class="btn-primary">Save background</button></div>
+        </form>
+        @if($sheetImagesAvailable)<form class="pageant-theme-upload" method="POST" enctype="multipart/form-data" action="{{ route('admin.pageant.sheet-background.store', $event->event_id) }}">@csrf<div class="pageant-theme-upload-copy"><span class="pageant-theme-upload-icon" aria-hidden="true">↑</span><div><label for="sheet-background-{{ $event->event_id }}">Use your own image</label><p id="sheet-background-help-{{ $event->event_id }}">JPG, PNG or WebP · up to 4 MB. Uploading applies it to this event.</p></div></div><div class="pageant-theme-upload-controls"><input id="sheet-background-{{ $event->event_id }}" name="background" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="sheet-background-help-{{ $event->event_id }}" required><button type="submit" class="btn-secondary">Upload and apply image</button></div></form>@else<p>Custom image uploads require the background image storage update.</p>@endif
+    @else<p>Background settings are unavailable until the administrator installs the score-sheet theme storage.</p>@endif</div>
+</details>
 @if($selected === 'mr-ms-adfc')
 @php $divisionCandidates = $candidates->where('event_id', $event->event_id); @endphp
 @if(!$divisionsAvailable)<div class="notice">Candidate division storage is unavailable. The administrator must provision the division table.</div>
 @elseif($divisionCandidates->isNotEmpty())
 <details class="pageant-divisions pageant-division-settings">
-    <summary>Assign Mr. and Ms. divisions</summary>
+    <summary class="pageant-settings-summary"><span class="pageant-settings-icon" aria-hidden="true">◈</span><span class="pageant-settings-title"><strong>Assign Mr. and Ms. divisions</strong><small>Organize candidates into their competition divisions</small></span><span class="pageant-settings-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="pageant-settings-content">
     <p class="division-settings-help">Choose a division for each candidate. Existing scores remain unchanged.</p>
     <form class="division-settings-form" method="POST" action="{{ route('admin.pageant.divisions.store', $event->event_id) }}">@csrf
         <div class="division-settings-grid">
         @foreach($divisionCandidates as $candidate)
             <div class="division-settings-card">
-                <div class="division-settings-identity"><span class="division-settings-number">{{ $candidate->entry_code }}</span><strong>{{ $candidate->first_name }} {{ $candidate->last_name }}</strong></div>
+                <div class="division-settings-identity"><span class="division-settings-number">{{ $candidate->entry_code }}</span><span class="division-settings-person"><small>ENTRY {{ $candidate->entry_code }}</small><strong>{{ $candidate->first_name }} {{ $candidate->last_name }}</strong></span></div>
                 <label for="candidate-division-{{ $candidate->entry_id }}">Division</label>
                 <select id="candidate-division-{{ $candidate->entry_id }}" name="divisions[{{ $candidate->entry_id }}]" required>
                     <option value="">Choose division</option>
@@ -52,11 +65,12 @@
         @endforeach
         </div>
         <div class="division-settings-actions"><button class="btn-primary" type="submit">Save divisions</button></div>
-    </form>
+    </form></div>
 </details>@endif
 @if($profilesAvailable && $divisionCandidates->isNotEmpty())
 <details class="pageant-divisions pageant-candidate-settings">
-    <summary>Candidate production numbers and display names</summary>
+    <summary class="pageant-settings-summary"><span class="pageant-settings-icon" aria-hidden="true">#</span><span class="pageant-settings-title"><strong>Candidate production numbers and display names</strong><small>Manage candidate details and photos</small></span><span class="pageant-settings-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="pageant-settings-content">
     <div class="candidate-settings-intro">
         <p>Assign divisions first. Numbers can be shared between Mr. and Ms., but not within the same division. Details cannot be changed after scoring begins.</p>
         <p>Photos are shared across the participant’s events. Replacing one removes its public approval. JPG, PNG or WebP, up to 2 MB.</p>
@@ -66,7 +80,7 @@
         @php $profile = $profiles->get($candidate->entry_id); $division = $divisions->get($candidate->entry_id)->division ?? null; @endphp
         <article class="candidate-settings-card" aria-labelledby="candidate-settings-{{ $candidate->entry_id }}">
             <header class="candidate-settings-header">
-                <div><span class="candidate-settings-kicker">CANDIDATE</span><h4 id="candidate-settings-{{ $candidate->entry_id }}">{{ $candidate->first_name }} {{ $candidate->last_name }}</h4></div>
+                <div class="candidate-settings-person"><span class="division-settings-number">{{ $candidate->entry_code }}</span><div><span class="candidate-settings-kicker">ENTRY {{ $candidate->entry_code }}</span><h4 id="candidate-settings-{{ $candidate->entry_id }}">{{ $candidate->first_name }} {{ $candidate->last_name }}</h4></div></div>
                 <span class="candidate-settings-division">{{ $division ? $division.'. division' : 'Division not assigned' }}</span>
             </header>
             <form class="candidate-settings-details" method="POST" action="{{ route('admin.pageant-candidate.profile',$candidate->entry_id) }}">@csrf @method('PUT')
@@ -80,7 +94,7 @@
             </form>
         </article>
     @endforeach
-    </div>
+    </div></div>
 </details>
 @elseif(!$profilesAvailable)<p class="pageant-help">Candidate profile storage is unavailable. Contact the administrator.</p>@endif
 @endif
@@ -90,13 +104,13 @@
 @if($eventCategories->isEmpty())
 <form method="POST" action="{{ route('admin.pageant.categories.setup', $event->event_id) }}" data-confirm-message="Create categories from the current criteria? The copied settings cannot be changed here afterward.">@csrf<p>Set up the criteria for this pageant first. Each criterion becomes a category using its saved name, maximum score, order and weight. Weights must total 100%.</p><a class="btn-secondary" href="{{ route('page','criteria') }}">Manage criteria</a><button class="btn-primary" type="submit">Create categories from criteria</button></form>
 @else
-<div class="pageant-saved-summaries"><div class="pageant-review-section-heading"><div><span class="pageant-review-kicker">PRINTABLE REPORTS</span><h4>Portions and award categories</h4><p>Print the recorded judge scores for an individual category. Reports do not determine winners.</p></div></div><div class="pageant-review-links">@foreach($eventCategories as $reportCategory)<a href="{{ route('admin.pageant.categories.report', $reportCategory->id) }}"><span><strong>{{ $reportCategory->name }}</strong><small>{{ $reportCategory->closed_at ? 'Saved / locked' : 'Open / provisional' }} · Print score report</small></span><span aria-hidden="true">↗</span></a>@endforeach</div></div>
 @php
     $currentCategory = $eventCategories->whereNull('closed_at')->first();
+    $topSixConfirmed = $selected === 'mr-ms-adfc' && \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_advancements') && \Illuminate\Support\Facades\DB::table('competition_pageant_advancements')->where('event_id',$event->event_id)->exists();
 @endphp
 @if($eventCategories->whereNotNull('closed_at')->isNotEmpty())<div class="pageant-saved-summaries"><div class="pageant-review-section-heading"><div><span class="pageant-review-kicker">SAVED CATEGORIES</span><h4>Review average scores</h4><p>Open a category to review its recorded judge averages.</p></div><span class="pageant-review-count">{{ $eventCategories->whereNotNull('closed_at')->count() }} saved</span></div><div class="pageant-review-links">@foreach($eventCategories->whereNotNull('closed_at') as $savedCategory)<a href="{{ route('admin.pageant.categories.summary', $savedCategory->id) }}"><span><strong>{{ $savedCategory->name }}</strong><small>View category averages</small></span><span aria-hidden="true">→</span></a>@endforeach</div></div>@endif
+@if($selected === 'mr-ms-adfc' && ($topSixConfirmed || ($currentCategory && \App\Support\PageantAdvancement::finalCategory($currentCategory))))<div class="notice"><strong>Top 6 checkpoint</strong><p>{{ $topSixConfirmed ? 'Advancement has been confirmed. Review the saved finalists and print their announcement sheets.' : 'Confirm advancement before Final Q&A. Divisions with fewer than six candidates advance all by score, without a People’s Choice slot. Final scores start from zero.' }}</p><a class="btn-secondary" href="{{ route('admin.pageant.top-six',$event->event_id) }}">Review Top 6 advancement</a></div>@endif
 @if($currentCategory)
-@if($selected === 'mr-ms-adfc' && \App\Support\PageantAdvancement::finalCategory($currentCategory))<div class="notice"><strong>Top 6 checkpoint</strong><p>Confirm five score-based candidates and one People’s Choice per division before Final Q&amp;A. Final scores start from zero.</p><a class="btn-secondary" href="{{ route('admin.pageant.top-six',$event->event_id) }}">Review Top 6 advancement</a></div>@endif
 @php
     $eventJudges = $judges->where('event_id', $event->event_id);
     $eventCandidates = $scoringCandidates->where('event_id', $event->event_id);

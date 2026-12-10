@@ -54,6 +54,19 @@ try{$accounts->assignExisting(reqStaff(['role'=>'Tabulator','user_id'=>31]));okS
 $session->flush(); $response=$login->loginRole(reqStaff(['username'=>'student1','password'=>'student-password']),'tabulator');okStaff(str_contains($response->getTargetUrl(),'/staff/sports'),'student tabulator signs in with existing account');
 $session->flush(); $session->put('admin_id',1); $registration->store(reqStaff(array_replace($payload,['username'=>'reject1'])),'organizer');$id=DB::table('competition_staff_requests')->where('username','reject1')->value('id');$accounts->review(reqStaff(['decision'=>'reject']),$id);
 okStaff(!DB::table('users')->where('username','reject1')->exists() && DB::table('competition_staff_requests')->where('id',$id)->value('password_hash')==='', 'rejection creates no account and clears hash');
+$registration->store(reqStaff(array_replace($payload,['username'=>'managed1'])),'tabulator');
+$id=DB::table('competition_staff_requests')->where('username','managed1')->value('id');
+$accounts->review(reqStaff(['decision'=>'approve']),$id);
+$managedId=DB::table('competition_staff_requests')->where('id',$id)->value('user_id');
+$reset=['current_password'=>'admin-password','password'=>'temporary-pass','password_confirmation'=>'temporary-pass'];
+try {$accounts->resetPassword(reqStaff($reset),31);okStaff(false,'existing OneCampus account reset denied');} catch (Symfony\Component\HttpKernel\Exception\NotFoundHttpException $e) {okStaff(Hash::check('student-password',DB::table('users')->where('user_id',31)->value('password_hash')),'existing OneCampus account reset denied');}
+try {$accounts->resetPassword(reqStaff(array_replace($reset,['current_password'=>'wrong'])),$managedId);okStaff(false,'incorrect administrator password denied');} catch (ValidationException $e) {okStaff(true,'incorrect administrator password denied');}
+$accounts->resetPassword(reqStaff($reset),$managedId);
+$managed=DB::table('users')->where('user_id',$managedId)->first();
+okStaff(Hash::check('temporary-pass',$managed->password_hash) && $managed->must_change_password,'application account reset requires password change');
+$session->flush(); $response=$login->loginRole(reqStaff(['username'=>'managed1','password'=>'temporary-pass']),'tabulator');
+okStaff(str_contains($response->getTargetUrl(),'/staff/change-password') && !$session->has('tabulator_id'),'temporary password cannot access workspace');
+$session->flush(); $session->put('admin_id',1); view()->share('errors',new Illuminate\Support\ViewErrorBag());
 DB::table('users')->insert(['user_id'=>20,'username'=>'organizer1','full_name'=>'Event Organizer','password_hash'=>Hash::make('organizer-pass'),'status'=>'Active']);
 DB::table('access_roles')->where('role_id',4)->update(['is_active'=>1]);
 DB::table('user_access_roles')->insert(['user_id'=>20,'role_id'=>4,'module_code'=>'event']);

@@ -50,7 +50,22 @@ class PageantPanelController
             }
         }
         $judges = $judges->whereIn('event_id', $events->pluck('event_id'));
-        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles', 'photoParticipantIds'));
+        $sheetThemesAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_themes');
+        $sheetImagesAvailable = $sheetThemesAvailable && \Illuminate\Support\Facades\Schema::hasColumn('competition_pageant_sheet_themes', 'image_filename');
+        $sheetThemes = \App\Support\PageantSheetTheme::forEvents($events->pluck('event_id'));
+        $sheetImages = $sheetImagesAvailable ? DB::table('competition_pageant_sheet_themes')->whereIn('event_id', $events->pluck('event_id'))->whereNotNull('image_filename')->pluck('event_id')->all() : [];
+        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles', 'photoParticipantIds', 'sheetThemesAvailable', 'sheetImagesAvailable', 'sheetThemes', 'sheetImages'));
+    }
+
+    public function updateTheme(Request $request, int $event)
+    {
+        abort_unless(\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_themes'), 503, 'Score sheet theme storage is unavailable.');
+        $pageant = DB::table('competitions')->where('event_id', $event)->first();
+        abort_unless($pageant && strtolower(trim((string) $pageant->event_category)) === 'pageant', 404);
+        $data = $request->validate(['theme'=>['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\PageantSheetTheme::OPTIONS))]]);
+        if ($data['theme'] === 'custom' && (!\Illuminate\Support\Facades\Schema::hasColumn('competition_pageant_sheet_themes', 'image_filename') || !DB::table('competition_pageant_sheet_themes')->where('event_id', $event)->whereNotNull('image_filename')->exists())) throw ValidationException::withMessages(['theme'=>'Upload a custom background image first.']);
+        DB::table('competition_pageant_sheet_themes')->updateOrInsert(['event_id'=>$event], ['theme'=>$data['theme']]);
+        return back()->with('success', 'Score sheet background updated. Tabulators will see it when they reload.');
     }
 
     public function store(Request $request)
@@ -63,7 +78,7 @@ class PageantPanelController
                 $event = DB::table('competitions')->where('event_id', $data['event_id'])->lockForUpdate()->first();
                 abort_unless($event && strtolower(trim($event->event_category)) === 'pageant', 404);
                 \App\Support\PageantSelection::lock($selected, $event->event_id);
-                if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $event->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be added after scoring begins.']);
+                $this->ensurePanelChangeAllowed((int) $event->event_id);
                 $this->checkTabulators($data);
                 DB::table('competition_pageant_panel_judges')->insert($data + ['active_user_id'=>$data['primary_user_id'], 'created_at'=>now(), 'updated_at'=>now()]);
             });
@@ -92,7 +107,7 @@ class PageantPanelController
             $record = DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->first();
             abort_unless($record, 404);
             DB::table('competitions')->where('event_id', $record->event_id)->lockForUpdate()->first();
-            if (DB::table('competition_pageant_category_scores as s')->join('competition_pageant_categories as c', 'c.id', '=', 's.category_id')->where('c.event_id', $record->event_id)->exists()) throw ValidationException::withMessages(['label'=>'Judges cannot be removed after scoring begins.']);
+            $this->ensurePanelChangeAllowed((int) $record->event_id);
             DB::table('competition_pageant_panel_judges')->where('id', $judge)->whereNull('deleted_at')->update(['deleted_at'=>now(), 'updated_at'=>now()]);
         });
         return back()->with('success', 'Judge removed from the pageant panel.');
@@ -114,6 +129,18 @@ class PageantPanelController
     private function validated(Request $request): array
     {
         return $request->validate(['event_id'=>'required|integer|min:1', 'label'=>'required|string|max:100', 'primary_user_id'=>'required|integer|min:1', 'backup_user_id'=>'required|integer|min:1|different:primary_user_id']);
+    }
+
+    private function ensurePanelChangeAllowed(int $event): void
+    {
+        $categories = DB::table('competition_pageant_categories')->where('event_id', $event)->orderBy('category_order')->get();
+        if ($categories->isEmpty()) return;
+        $current = $categories->firstWhere('closed_at', null);
+        if (!$current) throw ValidationException::withMessages(['label'=>'All categories are saved; the judging panel cannot be changed.']);
+        if (DB::table('competition_pageant_category_scores')->where('category_id', $current->id)->exists()) throw ValidationException::withMessages(['label'=>'The current category already has scores. Change judges only before scoring begins for a category.']);
+        foreach (['competition_pageant_sheet_locks', 'competition_pageant_division_sheet_locks'] as $table) {
+            if (\Illuminate\Support\Facades\Schema::hasTable($table) && DB::table($table)->where('category_id', $current->id)->exists()) throw ValidationException::withMessages(['label'=>'The current category has locked sheets. Change judges only before scoring begins for a category.']);
+        }
     }
 
     private function checkTabulators(array $data): void

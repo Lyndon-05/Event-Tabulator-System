@@ -11,6 +11,7 @@ view()->share('adminUser', (object)['full_name'=>'Administrator']);
 view()->share('errors', new Illuminate\Support\ViewErrorBag());
 $review = (new App\Http\Controllers\PageantCategorySummaryController())->show(Illuminate\Http\Request::create('/'), $categories[0]->id)->getContent();
 if (!str_contains($review, 'not a final ranking') || !str_contains($review, 'Candidate One') || !str_contains($review, '91.00') || !str_contains($review, 'pageant-review.css')) throw new RuntimeException('Review page missing clear values or warning');
+if (!str_contains($review, 'class="category-review-toolbar"') || !str_contains($review, 'href="'.route('admin.pageant.categories.report', $categories[0]->id).'"') || strpos($review, 'Print Top 5 averages') < strpos($review, 'Candidate averages')) throw new RuntimeException('Category print link missing from averages toolbar');
 $makeRow = fn ($code, $average) => ['entry'=>(object)['entry_code'=>$code], 'average'=>$average];
 $rankingRows = [$makeRow('1',100),$makeRow('2',99),$makeRow('3',98),$makeRow('4',97),$makeRow('5',96.004),$makeRow('6',96.001),$makeRow('7',95)];
 $top = App\Support\PageantCategorySummary::topFive($rankingRows);

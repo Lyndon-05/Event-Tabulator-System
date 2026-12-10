@@ -1,0 +1,1 @@
+<img class="pageant-report-logo" src="{{ asset('images/adfc-logo.jpg') }}" alt="Asian Development Foundation College logo" width="80" height="80">

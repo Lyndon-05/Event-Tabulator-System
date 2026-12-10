@@ -117,6 +117,7 @@ class TabulatorPageantController
         $sheetLocks = $sheetLocksAvailable ? DB::table('competition_pageant_sheet_locks')->whereIn('judge_id', $panelJudges->pluck('id'))->get() : collect();
         $divisionLocksAvailable = \Illuminate\Support\Facades\Schema::hasTable('competition_pageant_division_sheet_locks');
         $divisionLocks = $divisionLocksAvailable ? DB::table('competition_pageant_division_sheet_locks')->whereIn('judge_id', $panelJudges->pluck('id'))->get() : collect();
-        return response()->view('staff.pageants', compact('user', 'events', 'entries', 'pairs', 'rounds', 'criteria', 'candidates', 'submitted', 'pageantName', 'activePageant', 'panelJudges', 'panelCategories', 'panelCandidates', 'panelScores', 'sheetLocks', 'sheetLocksAvailable', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'advancementPending', 'photoEntryIds'))->header('Cache-Control', 'no-store, private');
+        $sheetThemes = \App\Support\PageantSheetTheme::forEvents($panelJudges->pluck('event_id'));
+        return response()->view('staff.pageants', compact('user', 'events', 'entries', 'pairs', 'rounds', 'criteria', 'candidates', 'submitted', 'pageantName', 'activePageant', 'panelJudges', 'panelCategories', 'panelCandidates', 'panelScores', 'sheetLocks', 'sheetLocksAvailable', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'advancementPending', 'photoEntryIds', 'sheetThemes'))->header('Cache-Control', 'no-store, private');
     }
 }

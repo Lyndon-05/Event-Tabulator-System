@@ -1,0 +1,1 @@
+<button type="button" class="workspace-theme-toggle" data-workspace-theme-toggle aria-pressed="false" aria-label="Switch to dark mode"><span aria-hidden="true">◐</span><span data-theme-label>Dark mode</span></button>

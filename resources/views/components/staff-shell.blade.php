@@ -1,6 +1,7 @@
 @props(['user', 'title', 'active' => 'workspace', 'activePageant' => null])
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="{{ asset('workspace-appearance.js') }}?v={{ filemtime(public_path('workspace-appearance.js')) }}"></script><link rel="stylesheet" href="{{ asset('workspace-appearance.css') }}?v={{ filemtime(public_path('workspace-appearance.css')) }}">
 <title>{{ $title }} | ADFC Event Tabulation</title>
 <link rel="stylesheet" href="{{ asset('vendor/offline/fonts.css') }}">
 <link rel="stylesheet" href="{{ asset('staff-workspace.css') }}?v={{ filemtime(public_path('staff-workspace.css')) }}">
@@ -15,7 +16,7 @@
 <header class="staff-header"><div class="staff-header-inner">
 <button type="button" class="staff-sidebar-toggle" aria-controls="staff-navigation" aria-expanded="true" aria-label="Collapse sidebar" hidden><span aria-hidden="true">☰</span><span class="staff-sidebar-toggle-text">Menu</span></button>
 <a class="staff-brand" href="{{ route('home') }}" aria-label="ADFC Event Tabulation home"><img src="{{ asset('images/adfc-logo.jpg') }}" alt=""><span><strong>ADFC</strong><small>EVENT TABULATION</small></span></a>
-<div class="staff-account"><span class="staff-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->full_name, 0, 1)) }}</span><span><strong>{{ $user->full_name }}</strong><small>{{ $user->role }}</small></span></div>
+<x-workspace-theme-toggle /><div class="staff-account"><span class="staff-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->full_name, 0, 1)) }}</span><span><strong>{{ $user->full_name }}</strong><small>{{ $user->role }}</small></span></div>
 <form method="POST" action="{{ route('logout') }}" data-confirm-message="Are you sure you want to sign out?">@csrf<button class="staff-signout" type="submit">Sign out</button></form>
 </div></header>
 <x-save-feedback />

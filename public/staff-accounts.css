@@ -6,3 +6,34 @@
 .staff-registration-form .staff-form-help{margin:.5rem 0 0;color:#53657a;font-size:.9rem;line-height:1.5}
 .staff-registration-form :is(input,select):focus-visible{outline:3px solid #433fb1;outline-offset:2px}
 @media(max-width:600px){.staff-registration-form button[type=submit]{width:100%}}
+
+/* Compact staff records; empty-state layout is reserved for actual empty states. */
+.staff-account-list{border:1px solid #e2e8f2;border-radius:12px;overflow:hidden}
+.staff-account-row,.staff-password-item summary{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:13px 16px;background:#fff}
+.staff-account-row+.staff-account-row,.staff-password-item+.staff-password-item{border-top:1px solid #e8edf5}
+.staff-account-identity{display:flex;align-items:center;gap:12px;min-width:0;text-align:left}
+.staff-account-identity>div,.staff-account-identity>span:last-child{min-width:0}
+.staff-account-identity strong{display:block;color:#172b4b;font-size:14px;overflow-wrap:anywhere}
+.staff-account-identity p,.staff-account-username{display:block;margin:2px 0 0;color:#667991;font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.staff-account-avatar{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:11px;background:#f0f1ff;color:#3934ac}
+.staff-account-avatar svg{width:19px;height:19px}
+.staff-account-actions,.staff-review-actions,.staff-password-action{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.staff-review-actions button{min-height:36px;padding:7px 12px;font-size:13px}
+.staff-review-actions p{margin:0;max-width:240px;font-size:12px}
+.staff-account-status{display:inline-flex;align-items:center;padding:4px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:#edf1f6;color:#53647a}
+.staff-account-status.is-approved{background:#e9f7ef;color:#17653c}.staff-account-status.is-pending{background:#fff3d9;color:#805200}
+.staff-password-notice{display:flex;align-items:flex-start;gap:10px;margin:0 0 16px;padding:12px 14px;border:1px solid #dce4f7;border-radius:10px;background:#f6f8ff;color:#3b5072}
+.staff-password-notice svg{flex:0 0 19px;width:19px;height:19px;color:#3934ac}.staff-password-notice p{margin:0;font-size:13px;line-height:1.55}.staff-password-notice strong{color:#243b60}
+.staff-password-item summary{cursor:pointer;list-style:none;transition:background-color .16s ease}.staff-password-item summary::-webkit-details-marker{display:none}.staff-password-item summary:hover{background:#f8f9ff}.staff-password-item summary:focus-visible{outline:3px solid #625de0;outline-offset:-3px}
+.staff-password-action{color:#332eb1;font-size:13px;font-weight:700}.staff-password-action svg{width:17px;height:17px;transition:transform .16s ease}.staff-password-item[open] .staff-password-action svg{transform:rotate(180deg)}
+.staff-password-item .staff-registration-form{max-width:none;margin:0;padding:16px;background:#f8faff;border-top:1px solid #e8edf5;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.staff-password-item .staff-registration-form label{font-size:13px}.staff-password-item .staff-registration-form button{grid-column:1/-1}
+.staff-list-empty{margin:0;padding:20px;color:#667991;font-size:14px}
+html[data-workspace-theme=dark] .staff-account-list,html[data-workspace-theme=dark] .staff-account-row,html[data-workspace-theme=dark] .staff-password-item,html[data-workspace-theme=dark] .staff-password-item .staff-registration-form{border-color:#40536d}
+html[data-workspace-theme=dark] :is(.staff-account-row,.staff-password-item summary){background:#1b2940;color:#edf3ff}html[data-workspace-theme=dark] .staff-password-item summary:hover,html[data-workspace-theme=dark] .staff-password-item .staff-registration-form{background:#22334b}
+html[data-workspace-theme=dark] .staff-account-avatar{background:#373e70;color:#e0e2ff}html[data-workspace-theme=dark] .staff-account-username{color:#b9cbe1}html[data-workspace-theme=dark] .staff-password-action{color:#c7c6ff}html[data-workspace-theme=dark] .staff-password-notice{background:#22334b;border-color:#40536d;color:#dce7f7}html[data-workspace-theme=dark] .staff-account-status.is-approved{background:#224638;color:#b9efd0}html[data-workspace-theme=dark] .staff-account-status.is-pending{background:#594820;color:#ffe1a1}html[data-workspace-theme=dark] .staff-account-status.is-other{background:#34445c;color:#e3eaf5}
+@media(max-width:700px){.staff-password-item .staff-registration-form{grid-template-columns:1fr}.staff-account-row{align-items:flex-start;flex-direction:column;gap:10px}.staff-account-actions{padding-left:50px}.staff-password-action-label{display:none}.staff-password-item summary{gap:8px}.staff-password-action{justify-content:flex-end}.staff-password-action .staff-account-status{white-space:normal;text-align:center}}
+@media(prefers-reduced-motion:reduce){.staff-password-item summary,.staff-password-action svg{transition:none}}
+.staff-account-list [data-staff-item][hidden],.staff-account-list [data-staff-no-results][hidden],.staff-view-all[hidden]{display:none!important}
+.staff-view-all{display:block;margin:12px auto 0;padding:8px 15px;border:1px solid #d3daef;border-radius:9px;background:#f8f9ff;color:#332eb1;font-size:13px;font-weight:700;cursor:pointer}.staff-view-all:hover{background:#ededff}.staff-view-all:focus-visible,.staff-account-search input:focus-visible{outline:3px solid #625de0;outline-offset:2px}
+.staff-account-search{display:grid;gap:6px;max-width:360px;margin:0 0 14px;color:#334765;font-size:13px;font-weight:700}.staff-account-search input{width:100%;min-height:42px;padding:9px 12px;border:1px solid #c7d2e3;border-radius:9px;background:#fff;color:#172b4b;font:inherit;font-weight:400}
+html[data-workspace-theme=dark] .staff-view-all{background:#253751;border-color:#536985;color:#edf3ff}html[data-workspace-theme=dark] .staff-account-search{color:#edf3ff}

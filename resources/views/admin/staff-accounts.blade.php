@@ -1,20 +1,46 @@
 <x-layout title="Staff accounts" subtitle="Review event staff applications and create event-scoped accounts.">
     <link rel="stylesheet" href="{{ asset('staff-accounts.css') }}?v={{ filemtime(public_path('staff-accounts.css')) }}">
     <x-card title="Registration applications" subtitle="Applications do not grant access until approved.">
+        <div data-staff-list>
+        <div class="staff-account-list" id="application-list">
         @forelse($requests as $application)
-            <article class="workspace-empty" style="text-align:left;margin-bottom:12px">
-                <strong>{{ $application->full_name }} · {{ $application->requested_role }}</strong>
-                <p>Username: {{ $application->username }} · Status: {{ $application->status }}</p>
+            <article class="staff-account-row" data-staff-item>
+                <div class="staff-account-identity"><span class="staff-account-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><div><strong>{{ $application->full_name }}</strong><p>{{ $application->requested_role }} <span aria-hidden="true">·</span> {{ $application->username }}</p></div></div>
+                <div class="staff-account-actions"><span class="staff-account-status {{ $application->status === 'Pending' ? 'is-pending' : ($application->status === 'Approved' ? 'is-approved' : 'is-other') }}">{{ $application->status }}</span>
                 @if($application->status === 'Pending')
-                    <form method="POST" action="{{ route('staff.accounts.review', $application->id) }}" data-confirm-message="Review this staff account application?">@csrf
+                    <form class="staff-review-actions" method="POST" action="{{ route('staff.accounts.review', $application->id) }}" data-confirm-message="Review this staff account application?">@csrf
                         @if($application->requested_role !== 'Judge')<button class="btn-primary" type="submit" name="decision" value="approve" data-confirm-message="Approve this application and grant its event role?" data-confirm-label="Approve">Approve</button>@else<p>Judge accounts are no longer created. This application can be rejected.</p>@endif
                         <button class="btn-secondary" type="submit" name="decision" value="reject" data-confirm-message="Reject this staff account application?" data-confirm-label="Reject">Reject</button>
                     </form>
                 @endif
+                </div>
             </article>
         @empty
-            <p>No applications yet.</p>
+            <p class="staff-list-empty">No applications yet.</p>
         @endforelse
+        </div>
+        <button type="button" class="staff-view-all" data-staff-toggle aria-controls="application-list" aria-expanded="false" hidden>View all</button>
+        </div>
+    </x-card>
+    <x-card title="Password manager" subtitle="Reset passwords for accounts created through approved Event Tabulation applications.">
+        <div class="staff-password-notice"><i data-lucide="shield-check" aria-hidden="true"></i><p><strong>Temporary passwords only.</strong> Share the password securely; the user must change it at sign-in. This changes their shared OneCampus password and may affect other systems. Existing OneCampus accounts assigned an event role cannot be managed here.</p></div>
+        <div data-staff-list>
+        <label class="staff-account-search" for="password-account-search"><span>Search accounts</span><input id="password-account-search" type="search" data-staff-search placeholder="Search by name or username" autocomplete="off" aria-controls="password-account-list"></label>
+        <div class="staff-account-list staff-password-list" id="password-account-list">
+        @forelse($managedUsers as $managedUser)
+            <details class="staff-password-item" data-staff-item data-name="{{ $managedUser->full_name }}" data-username="{{ $managedUser->username }}"><summary><span class="staff-account-identity"><span class="staff-account-avatar" aria-hidden="true"><i data-lucide="user-round"></i></span><span><strong>{{ $managedUser->full_name }}</strong><span class="staff-account-username">{{ $managedUser->username }}</span></span></span><span class="staff-password-action">@if($managedUser->must_change_password)<span class="staff-account-status is-pending">Change required</span>@endif <span class="staff-password-action-label">Reset password</span><i data-lucide="chevron-down" aria-hidden="true"></i></span></summary>
+                <form method="POST" action="{{ route('staff.accounts.password', $managedUser->user_id) }}" class="staff-registration-form" autocomplete="off" data-confirm-message="Reset this shared account password?">@csrf
+                    <label>Your administrator password<input type="password" name="current_password" autocomplete="current-password" required></label>
+                    <label>Temporary password<input type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" required></label>
+                    <label>Confirm temporary password<input type="password" name="password_confirmation" minlength="8" maxlength="72" autocomplete="new-password" required></label>
+                    <button type="submit" class="btn-secondary">Set temporary password</button>
+                </form>
+            </details>
+        @empty<p class="staff-list-empty">No active application-created accounts are available.</p>@endforelse
+        <p class="staff-list-empty" data-staff-no-results role="status" hidden>No accounts match your search.</p>
+        </div>
+        <button type="button" class="staff-view-all" data-staff-toggle aria-controls="password-account-list" aria-expanded="false" hidden>View all</button>
+        </div>
     </x-card>
     <x-card title="Assign an existing employee or student" subtitle="Organizers must be active employees. Tabulators may be active employees or students.">
         <p>Only people with active linked OneCampus user accounts are listed. Their existing username and password remain unchanged.</p>
@@ -27,4 +53,5 @@
         </form>
     </x-card>
     <script defer src="{{ asset('staff-person-search.js') }}?v={{ filemtime(public_path('staff-person-search.js')) }}"></script>
+    <script defer src="{{ asset('staff-account-list.js') }}?v={{ filemtime(public_path('staff-account-list.js')) }}"></script>
 </x-layout>

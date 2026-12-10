@@ -11,7 +11,14 @@ class PageantScoreReportController
     {
         $event = DB::table('competition_pageant_categories')->where('id', $category)->value('event_id');
         abort_if($event === null, 404);
-        return $this->show((int) $event, $category);
+        $pageant = DB::table('competitions')->where('event_id', $event)->first();
+        abort_unless($pageant && strtolower(trim((string) $pageant->event_category)) === 'pageant', 404);
+        $summary = \App\Support\PageantCategorySummary::calculate($category);
+        $top = \App\Support\PageantCategorySummary::topFive($summary['rows']);
+        return response()->view('admin.pageant-category-top-five-report', [
+            'pageant'=>$pageant, 'category'=>$summary['category'], 'rows'=>$top['rows'],
+            'cutoffTied'=>$top['cutoffTied'], 'snapshotAvailable'=>$summary['snapshotAvailable'],
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function show(int $event, ?int $categoryId = null)

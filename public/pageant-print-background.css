@@ -1,0 +1,9 @@
+.pageant-print-background{position:fixed;inset:0;z-index:-1;pointer-events:none;background:#f8f9ff linear-gradient(145deg,#f8f9ff,#edf1ff);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pageant-print-background--midnight{background:#f7f5f0;background-image:radial-gradient(circle at 90% 0%,#e7dbbf 0,transparent 38%),linear-gradient(145deg,#f7f5f0,#e6eaf2)}
+.pageant-print-background--rose{background:#fffafb;background-image:radial-gradient(circle at 90% 0%,#f4d7e0 0,transparent 38%),linear-gradient(145deg,#fffafb,#f8edf1)}
+.pageant-print-background--emerald{background:#f8fffb;background-image:radial-gradient(circle at 90% 0%,#cbe8d8 0,transparent 38%),linear-gradient(145deg,#f8fffb,#eaf5ef)}
+.pageant-print-background--custom{background:#f7f8fc;background-image:linear-gradient(rgba(255,255,255,.91),rgba(255,255,255,.91)),var(--pageant-print-image);background-size:cover;background-position:center}
+.pageant-report-logo{display:block;width:80px;height:80px;max-width:100%;margin:0 auto 14px;object-fit:contain;border-radius:50%;background:#fff}
+body:has(.pageant-print-background){isolation:isolate;background:transparent}
+body:has(.pageant-print-background) :is(.sheet,.report-section){background:rgba(255,255,255,.78)}
+@media print{.pageant-print-background{position:fixed;inset:0;z-index:-1}.print-background-hint{display:none}body:has(.pageant-print-background){background:transparent!important}body:has(.pageant-print-background) :is(.sheet,.report-section){background:transparent}}

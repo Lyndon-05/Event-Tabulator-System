@@ -21,7 +21,25 @@ class StaffApplicationsController
             ->where('s.record_status', 'Active')->where('u.status', 'Active')
             ->orderBy('s.last_name')->orderBy('s.first_name')
             ->get(['u.user_id', 'u.username', 's.first_name', 's.last_name', 's.student_number']);
-        return view('admin.staff-accounts', compact('requests', 'employees', 'students'));
+        $managedUsers = DB::table('users as u')->where('u.status', 'Active')->whereExists(function ($query) {
+            $query->selectRaw('1')->from('competition_staff_requests as r')->whereColumn('r.user_id', 'u.user_id')->where('r.status', 'Approved');
+        })->orderBy('u.full_name')->get(['u.user_id', 'u.full_name', 'u.username', 'u.must_change_password', 'u.status'])->reject(fn ($user) => \App\Support\EventAdministrator::allows($user));
+        return response()->view('admin.staff-accounts', compact('requests', 'employees', 'students', 'managedUsers'))->header('Cache-Control', 'no-store, private');
+    }
+
+    public function resetPassword(Request $request, int $user)
+    {
+        $data = $request->validate(['current_password'=>['required','string','max:255'], 'password'=>['required','string','min:8','max:72','confirmed']]);
+        DB::transaction(function () use ($request, $user, $data) {
+            $admin = DB::table('users')->where('user_id', $request->session()->get('admin_id'))->where('status', 'Active')->first();
+            if (!$admin || !\App\Support\EventAdministrator::allows($admin) || !Hash::check($data['current_password'], $admin->password_hash)) throw ValidationException::withMessages(['current_password'=>'Your administrator password is incorrect.']);
+            $target = DB::table('users')->where('user_id', $user)->where('status', 'Active')->lockForUpdate()->first();
+            $approved = DB::table('competition_staff_requests')->where('user_id', $user)->where('status', 'Approved')->exists();
+            abort_unless($target && $approved && (int) $target->user_id !== (int) $admin->user_id && !\App\Support\EventAdministrator::allows($target), 404);
+            if (Hash::check($data['password'], $target->password_hash)) throw ValidationException::withMessages(['password'=>'Choose a temporary password different from the current password.']);
+            DB::table('users')->where('user_id', $user)->update(['password_hash'=>Hash::make($data['password']), 'must_change_password'=>true]);
+        });
+        return redirect()->route('staff.accounts')->with('success', 'Temporary password set. The user must change it at sign-in.');
     }
     private function roleId(string $role): int
     {

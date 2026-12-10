@@ -32,7 +32,7 @@ DB::table('competition_pageant_category_roster_judges')->insert(['category_id'=>
 $advancement = new App\Http\Controllers\PageantAdvancementController();
 $sample = $advancement->reportPreview(1);
 $sampleHtml = $sample->getContent();
-if (substr_count($sampleHtml, 'SAMPLE PREVIEW — NOT RESULTS — DO NOT ANNOUNCE') !== 2 || substr_count($sampleHtml, 'Sample candidate 6') !== 2 || str_contains($sampleHtml, 'Confirmed finalists') || DB::table('competition_pageant_advancements')->exists()) throw new RuntimeException('Sample preview is not clearly separated from results');
+if (substr_count($sampleHtml, 'PROVISIONAL CANDIDATE LIST — NOT FINALISTS — DO NOT ANNOUNCE') !== 2 || !str_contains($sampleHtml, 'No registered candidates in this division.') || str_contains($sampleHtml, 'Confirmed finalists') || DB::table('competition_pageant_advancements')->exists()) throw new RuntimeException('Empty preview is not clearly separated from results');
 if (!str_contains($sample->headers->get('Cache-Control'), 'no-store')) throw new RuntimeException('Preview cache policy missing');
 for ($i=1;$i<=14;$i++) {
     DB::table('competition_participants')->insert(['participant_id'=>$i,'student_id'=>$i,'first_name'=>'Candidate','last_name'=>(string)$i]);
@@ -41,6 +41,46 @@ for ($i=1;$i<=14;$i++) {
     DB::table('competition_pageant_category_roster_entries')->insert(['category_id'=>$pre,'entry_id'=>$i,'entry_code'=>sprintf('%02d',$i),'first_name'=>'Candidate','last_name'=>(string)$i]);
     DB::table('competition_pageant_category_scores')->insert(['category_id'=>$pre,'judge_id'=>$judge->id,'entry_id'=>$i,'recorded_by'=>2,'score'=>100-(($i-1)%7),'created_at'=>now(),'updated_at'=>now()]);
 }
+DB::table('competition_entries')->whereIn('entry_id', [5,6,7,12,13,14])->update(['status'=>'Withdrawn']);
+$partial = $advancement->reportPreview(1)->getContent();
+if (!str_contains($partial, 'Candidate 1') || !str_contains($partial, 'Candidate 8') || str_contains($partial, 'Candidate 7</th>') || str_contains($partial, 'Candidate 14</th>') || !str_contains($partial, 'window.print()') || str_contains($partial, 'Confirmed finalists')) throw new RuntimeException('Partial candidate preview missing candidates or includes withdrawn entries');
+DB::table('competition_entries')->whereIn('entry_id', [5,6,7,12,13,14])->update(['status'=>'Registered']);
+DB::beginTransaction();
+$panel = new App\Http\Controllers\PageantPanelController();
+$panel->destroy($judge->id);
+$panel->store(Request::create('/?pageant=mr-ms-adfc','POST',['event_id'=>1,'label'=>'Final Judge','primary_user_id'=>1,'backup_user_id'=>2]));
+if (!DB::table('competition_pageant_category_roster_judges')->where('category_id',$pre)->where('judge_id',$judge->id)->exists()) throw new RuntimeException('Preliminary roster lost after panel change');
+view()->share('adminUser',(object)['full_name'=>'Admin']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
+$advancement->show(1)->getContent();
+$newJudge = DB::table('competition_pageant_panel_judges')->where('label','Final Judge')->first();
+DB::table('competition_pageant_category_scores')->insert(['category_id'=>$final,'judge_id'=>$newJudge->id,'entry_id'=>1,'recorded_by'=>1,'score'=>80,'created_at'=>now(),'updated_at'=>now()]);
+try { $panel->destroy($newJudge->id); throw new RuntimeException('Panel change accepted after current scoring started'); } catch (ValidationException $e) {}
+try { $panel->store(Request::create('/?pageant=mr-ms-adfc','POST',['event_id'=>1,'label'=>'Late Judge','primary_user_id'=>1,'backup_user_id'=>2])); throw new RuntimeException('Late judge accepted'); } catch (ValidationException $e) {}
+DB::rollBack();
+echo "PASS panel replacement preserves preliminary roster and stops after scoring starts\n";
+DB::beginTransaction();
+foreach ([5,6,7,12,13,14] as $id) {
+    DB::table('competition_pageant_category_scores')->where('entry_id',$id)->delete();
+    DB::table('competition_pageant_category_roster_entries')->where('entry_id',$id)->delete();
+    DB::table('competition_entries')->where('entry_id',$id)->update(['status'=>'Withdrawn']);
+}
+$smallRequest = Request::create('/','POST',[]); $smallRequest->setLaravelSession($session);
+view()->share('adminUser',(object)['full_name'=>'Admin']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
+$smallPage = $advancement->show(1)->getContent();
+if (!str_contains($smallPage, 'all advance; no People’s Choice') || str_contains($smallPage, 'name="choice_mr"')) throw new RuntimeException('Small division form incorrect');
+if (str_contains($smallPage, 'Candidate IDs in order') || str_contains($smallPage, '<th scope="col">Candidate ID</th>') || !str_contains($smallPage, 'Production number</th>') || !str_contains($smallPage, 'Entry ')) throw new RuntimeException('Candidate number display incorrect');
+$advancement->store($smallRequest, 1);
+$smallIds = App\Support\PageantAdvancement::entries(DB::table('competition_pageant_categories')->where('id',$final)->first());
+if (count($smallIds) !== 8 || DB::table('competition_pageant_advancement_entries')->where('selection_type','peoples_choice')->exists()) throw new RuntimeException('Small division advancement incorrect');
+$smallReport = $advancement->report(1)->getContent();
+if (!str_contains($smallReport, 'Candidate 1') || !str_contains($smallReport, 'Candidate 8') || str_contains($smallReport, 'People’s Choice</td>') || !str_contains($smallReport, 'Rank 1</td>')) throw new RuntimeException('Small division official report incorrect');
+$smallScores = []; foreach ([1,2,3,4] as $id) $smallScores[$id] = 80 + $id;
+$smallFinal = Request::create('/','POST',['judge_id'=>$judge->id,'division'=>'Mr','scores'=>$smallScores,'sheet_version'=>App\Support\PageantScoreSheet::fingerprint(collect())]);
+$smallFinal->attributes->set('staffUser',(object)['user_id'=>2,'role'=>'Tabulator']);
+(new App\Http\Controllers\PageantCategoryController())->score($smallFinal,$final);
+if (DB::table('competition_pageant_category_scores')->where('category_id',$final)->count() !== 4) throw new RuntimeException('Small division final scoring failed');
+DB::rollBack();
+echo "PASS smaller divisions confirm and print score-based finalists without People’s Choice\n";
 try { $advancement->report(1); throw new RuntimeException('Unconfirmed report accepted'); } catch (ValidationException $e) {}
 // Expand the fixture to twelve candidates per division without changing the leading scores.
 for ($i=15;$i<=24;$i++) {
@@ -70,6 +110,9 @@ if (count($ids)!==12 || in_array(6,$ids,true) || in_array(13,$ids,true) || !in_a
 if (DB::table('competition_pageant_advancement_entries')->where('selection_type','peoples_choice')->count()!==2) throw new RuntimeException('People choice not saved');
 $report = $advancement->report(1);
 $html = $report->getContent();
+if (substr_count($html, 'class="pageant-report-logo"') !== 2 || !str_contains($html, 'images/adfc-logo.jpg')) throw new RuntimeException('Each division announcement must include the ADFC logo');
+$confirmedReview = $advancement->show(1)->getContent();
+if (!str_contains($confirmedReview, 'Top 6 confirmed') || !str_contains($confirmedReview, 'Candidate 7') || !str_contains($confirmedReview, 'Print Top 6 announcement sheets') || str_contains($confirmedReview, 'Confirm Top 6 for both divisions')) throw new RuntimeException('Confirmed advancement review is not accessible and read-only');
 if (substr_count($html, 'Confirmed finalists · Not final winners') !== 2 || !str_contains($html, 'Candidate 7') || !str_contains($html, 'Candidate 14') || str_contains($html, 'Candidate 6</th>') || str_contains($html, 'Candidate 24</th>')) throw new RuntimeException('Incorrect printable finalists');
 if (!(strpos($html, 'Candidate 2</th>') < strpos($html, 'Candidate 1</th>') && strpos($html, 'Candidate 1</th>') < strpos($html, 'Candidate 4</th>') && strpos($html, 'Candidate 4</th>') < strpos($html, 'Candidate 7</th>'))) throw new RuntimeException('Printable finalists not ordered by saved score');
 if (substr_count($html, 'Rank 2</td>') !== 3 || substr_count($html, 'People’s Choice</td>') !== 2 || !str_contains($html, 'Rank 4</td>')) throw new RuntimeException('Printable tie ranks or People’s Choice incorrect');
@@ -95,6 +138,8 @@ foreach (['Mr'=>$mrFinalists,'Ms'=>$msFinalists] as $division=>$entries) {
 }
 $categoryController->close($admin,$final);
 $review=App\Support\PageantFinalReview::calculate(1);
+$closedReview = $advancement->show(1)->getContent();
+if (!str_contains($closedReview, 'Print Top 6 announcement sheets') || !str_contains($closedReview, 'Candidate 7')) throw new RuntimeException('Confirmed review unavailable after final category closes');
 if (count($review['rankings']['Mr']['rows'])!==6 || count($review['rankings']['Ms']['rows'])!==6 || !$review['rankings']['Ms']['unresolved'] || $review['rankings']['Mr']['rows'][0]['score'] !== 87.0) throw new RuntimeException('Final division review or tie handling incorrect');
 view()->share('adminUser',(object)['full_name'=>'Admin']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
 $finalPage=(new App\Http\Controllers\PageantFinalReviewController())->show(1)->getContent();
