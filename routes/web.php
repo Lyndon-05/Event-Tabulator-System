@@ -69,6 +69,8 @@ Route::middleware(SportsStaff::class)->group(function () {
 Route::middleware(Administrator::class)->group(function () {
     Route::get('/admin/pageants/{event}/sheet-background', [\App\Http\Controllers\PageantSheetBackgroundController::class, 'showForAdmin'])->whereNumber('event')->name('admin.pageant.sheet-background.show');
     Route::post('/admin/staff-accounts/{user}/password', [\App\Http\Controllers\StaffApplicationsController::class, 'resetPassword'])->whereNumber('user')->middleware('throttle:5,1')->name('staff.accounts.password');
+    Route::put('/admin/staff-accounts/{user}', [\App\Http\Controllers\StaffApplicationsController::class, 'updateAccount'])->whereNumber('user')->name('staff.accounts.update');
+    Route::delete('/admin/staff-accounts/{user}/event-access', [\App\Http\Controllers\StaffApplicationsController::class, 'removeAccess'])->whereNumber('user')->name('staff.accounts.remove-access');
     Route::delete('/admin/events/{id}/permanent', [\App\Http\Controllers\EventArchiveController::class, 'destroy'])->whereNumber('id')->name('admin.events.destroy-permanent');
     Route::post('/admin/events/{id}/archive', [\App\Http\Controllers\EventArchiveController::class, 'archive'])->whereNumber('id')->name('admin.events.archive');
     Route::post('/admin/events/{id}/restore', [\App\Http\Controllers\EventArchiveController::class, 'restore'])->whereNumber('id')->name('admin.events.restore');
@@ -85,6 +87,8 @@ Route::middleware(Administrator::class)->group(function () {
     Route::post('/admin/pageant-categories/{category}/unlock-sheet', [\App\Http\Controllers\PageantCategoryController::class, 'unlockSheet'])->whereNumber('category')->name('admin.pageant.categories.unlock-sheet');
     Route::get('/admin/pageant-categories/{category}/summary', [\App\Http\Controllers\PageantCategorySummaryController::class, 'show'])->whereNumber('category')->name('admin.pageant.categories.summary');
     Route::get('/admin/pageants/{event}/score-report', [\App\Http\Controllers\PageantScoreReportController::class, 'show'])->whereNumber('event')->name('admin.pageant.report');
+    Route::get('/admin/pageants/{event}/combined-top-five', [\App\Http\Controllers\PageantScoreReportController::class, 'combined'])->whereNumber('event')->name('admin.pageant.combined-top-five');
+    Route::put('/admin/pageants/{event}/combined-settings', [\App\Http\Controllers\PageantCombinedSettingsController::class, 'update'])->whereNumber('event')->name('admin.pageant.combined-settings.update');
     Route::get('/admin/pageant-categories/{category}/score-report', [\App\Http\Controllers\PageantScoreReportController::class, 'category'])->whereNumber('category')->name('admin.pageant.categories.report');
     Route::get('/admin/pageant-categories/{category}/live-scores', [\App\Http\Controllers\PageantCategoryController::class, 'liveScores'])->whereNumber('category')->name('admin.pageant.categories.live-scores');
     Route::post('/admin/pageant-events/{event}/categories', [\App\Http\Controllers\PageantCategoryController::class, 'setup'])->whereNumber('event')->name('admin.pageant.categories.setup');

@@ -21,10 +21,7 @@ class PageantDivisionController
             $submitted = array_map('strval', array_keys($data['divisions'])); sort($submitted);
             if (!$entries || $entries !== $submitted) throw ValidationException::withMessages(['divisions'=>'Assign a division to every registered student candidate. Reload if the roster changed.']);
             $scoringStarted = DB::table('competition_pageant_categories as c')->join('competition_pageant_category_scores as s','s.category_id','=','c.id')->where('c.event_id',$event)->exists();
-            if ($scoringStarted) {
-                $existing = DB::table('competition_pageant_divisions')->whereIn('entry_id',$entries)->get()->keyBy('entry_id');
-                foreach ($data['divisions'] as $id => $division) if ($existing->has($id) && $existing->get($id)->division !== $division) throw ValidationException::withMessages(['divisions'=>'Previously assigned divisions cannot be changed after scoring begins.']);
-            }
+            if ($scoringStarted) throw ValidationException::withMessages(['divisions'=>'Candidate divisions cannot be assigned or changed after scoring begins.']);
             foreach ($data['divisions'] as $id => $division) {
                 if (\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_candidate_profiles') && DB::table('competition_pageant_candidate_profiles')->where('entry_id',$id)->where('division','!=',$division)->exists()) throw ValidationException::withMessages(['divisions'=>'Remove or resolve the candidate profile before changing its division.']);
                 DB::table('competition_pageant_divisions')->updateOrInsert(['entry_id'=>$id], ['division'=>$division,'assigned_by'=>$request->session()->get('admin_id'),'assigned_at'=>now()]);

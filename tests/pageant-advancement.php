@@ -9,6 +9,11 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\Database\Schema\Blueprint;
 
 (require dirname(__DIR__).'/database/migrations/2026_11_19_000010_create_competition_pageant_top_six.php')->up();
+Schema::create('competition_pageant_top_six_methods', function (Blueprint $t) { $t->integer('event_id'); $t->string('method'); });
+Schema::create('competition_pageant_top_six_order', fn (Blueprint $t) => $t->integer('event_id'));
+Schema::create('competition_pageant_top_six_tie_decisions', fn (Blueprint $t) => $t->integer('event_id'));
+DB::table('competition_pageant_top_six_methods')->insert(['event_id'=>1,'method'=>'percentage']);
+Schema::drop('competition_pageant_top_six_order');
 Schema::create('competition_results', fn (Blueprint $t) => [$t->increments('result_id'),$t->integer('entry_id')]);
 DB::table('competition_pageant_score_audit')->delete();
 DB::table('competition_pageant_category_scores')->delete();
@@ -38,6 +43,7 @@ for ($i=1;$i<=14;$i++) {
     DB::table('competition_participants')->insert(['participant_id'=>$i,'student_id'=>$i,'first_name'=>'Candidate','last_name'=>(string)$i]);
     DB::table('competition_entries')->insert(['entry_id'=>$i,'event_id'=>1,'participant_id'=>$i,'team_id'=>null,'status'=>'Registered','entry_code'=>sprintf('%02d',$i)]);
     DB::table('competition_pageant_divisions')->insert(['entry_id'=>$i,'division'=>$i<=7?'Mr':'Ms','assigned_by'=>3,'assigned_at'=>now()]);
+    DB::table('competition_pageant_candidate_profiles')->insert(['entry_id'=>$i,'event_id'=>1,'division'=>$i<=7?'Mr':'Ms','production_number'=>$i,'display_name'=>'Candidate '.$i,'updated_by'=>3,'updated_at'=>now()]);
     DB::table('competition_pageant_category_roster_entries')->insert(['category_id'=>$pre,'entry_id'=>$i,'entry_code'=>sprintf('%02d',$i),'first_name'=>'Candidate','last_name'=>(string)$i]);
     DB::table('competition_pageant_category_scores')->insert(['category_id'=>$pre,'judge_id'=>$judge->id,'entry_id'=>$i,'recorded_by'=>2,'score'=>100-(($i-1)%7),'created_at'=>now(),'updated_at'=>now()]);
 }
@@ -68,7 +74,7 @@ $smallRequest = Request::create('/','POST',[]); $smallRequest->setLaravelSession
 view()->share('adminUser',(object)['full_name'=>'Admin']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
 $smallPage = $advancement->show(1)->getContent();
 if (!str_contains($smallPage, 'all advance; no People’s Choice') || str_contains($smallPage, 'name="choice_mr"')) throw new RuntimeException('Small division form incorrect');
-if (str_contains($smallPage, 'Candidate IDs in order') || str_contains($smallPage, '<th scope="col">Candidate ID</th>') || !str_contains($smallPage, 'Production number</th>') || !str_contains($smallPage, 'Entry ')) throw new RuntimeException('Candidate number display incorrect');
+if (str_contains($smallPage, 'Candidate IDs in order') || str_contains($smallPage, '<th scope="col">Candidate ID</th>') || !str_contains($smallPage, 'Production number</th>')) throw new RuntimeException('Candidate number display incorrect');
 $advancement->store($smallRequest, 1);
 $smallIds = App\Support\PageantAdvancement::entries(DB::table('competition_pageant_categories')->where('id',$final)->first());
 if (count($smallIds) !== 8 || DB::table('competition_pageant_advancement_entries')->where('selection_type','peoples_choice')->exists()) throw new RuntimeException('Small division advancement incorrect');
@@ -77,9 +83,11 @@ if (!str_contains($smallReport, 'Candidate 1') || !str_contains($smallReport, 'C
 $smallScores = []; foreach ([1,2,3,4] as $id) $smallScores[$id] = 80 + $id;
 $smallFinal = Request::create('/','POST',['judge_id'=>$judge->id,'division'=>'Mr','scores'=>$smallScores,'sheet_version'=>App\Support\PageantScoreSheet::fingerprint(collect())]);
 $smallFinal->attributes->set('staffUser',(object)['user_id'=>2,'role'=>'Tabulator']);
+Schema::create('competition_pageant_top_six_order', fn (Blueprint $t) => $t->integer('event_id'));
 (new App\Http\Controllers\PageantCategoryController())->score($smallFinal,$final);
 if (DB::table('competition_pageant_category_scores')->where('category_id',$final)->count() !== 4) throw new RuntimeException('Small division final scoring failed');
 DB::rollBack();
+if (Schema::hasTable('competition_pageant_top_six_order')) Schema::drop('competition_pageant_top_six_order');
 echo "PASS smaller divisions confirm and print score-based finalists without People’s Choice\n";
 try { $advancement->report(1); throw new RuntimeException('Unconfirmed report accepted'); } catch (ValidationException $e) {}
 // Expand the fixture to twelve candidates per division without changing the leading scores.
@@ -87,6 +95,7 @@ for ($i=15;$i<=24;$i++) {
     DB::table('competition_participants')->insert(['participant_id'=>$i,'student_id'=>$i,'first_name'=>'Candidate','last_name'=>(string)$i]);
     DB::table('competition_entries')->insert(['entry_id'=>$i,'event_id'=>1,'participant_id'=>$i,'team_id'=>null,'status'=>'Registered','entry_code'=>sprintf('%02d',$i)]);
     DB::table('competition_pageant_divisions')->insert(['entry_id'=>$i,'division'=>$i<=19?'Mr':'Ms','assigned_by'=>3,'assigned_at'=>now()]);
+    DB::table('competition_pageant_candidate_profiles')->insert(['entry_id'=>$i,'event_id'=>1,'division'=>$i<=19?'Mr':'Ms','production_number'=>$i,'display_name'=>'Candidate '.$i,'updated_by'=>3,'updated_at'=>now()]);
     DB::table('competition_pageant_category_roster_entries')->insert(['category_id'=>$pre,'entry_id'=>$i,'entry_code'=>sprintf('%02d',$i),'first_name'=>'Candidate','last_name'=>(string)$i]);
     DB::table('competition_pageant_category_scores')->insert(['category_id'=>$pre,'judge_id'=>$judge->id,'entry_id'=>$i,'recorded_by'=>2,'score'=>50-$i,'created_at'=>now(),'updated_at'=>now()]);
 }
@@ -124,6 +133,7 @@ try { App\Support\PageantWeightedTotals::calculate(1); throw new RuntimeExceptio
 $mrFinalists = array_values(array_filter($ids, fn ($id)=>$id<=7));
 $finalScores=[];foreach($mrFinalists as $id)$finalScores[$id]=80+$id;
 $finalRequest=Request::create('/','POST',['judge_id'=>$judge->id,'division'=>'Mr','scores'=>$finalScores,'sheet_version'=>App\Support\PageantScoreSheet::fingerprint(collect())]);$finalRequest->attributes->set('staffUser',(object)['user_id'=>2,'role'=>'Tabulator']);
+Schema::create('competition_pageant_top_six_order', function (Blueprint $t) { $t->integer('event_id'); $t->integer('entry_id'); $t->integer('position'); });
 (new App\Http\Controllers\PageantCategoryController())->score($finalRequest,$final);
 if (DB::table('competition_pageant_category_scores')->where('category_id',$final)->count()!==6 || DB::table('competition_pageant_category_scores')->where('category_id',$pre)->count()!==24) throw new RuntimeException('Final scores did not start separately');
 try { App\Support\PageantFinalReview::calculate(1); throw new RuntimeException('Open final review accepted'); } catch (ValidationException $e) {}
@@ -144,4 +154,8 @@ if (count($review['rankings']['Mr']['rows'])!==6 || count($review['rankings']['M
 view()->share('adminUser',(object)['full_name'=>'Admin']); view()->share('errors',new Illuminate\Support\ViewErrorBag());
 $finalPage=(new App\Http\Controllers\PageantFinalReviewController())->show(1)->getContent();
 if (!str_contains($finalPage,'Not official results') || !str_contains($finalPage,'A tie remains') || !str_contains($finalPage,'preliminary scores do not carry over')) throw new RuntimeException('Final review warnings missing');
+DB::table('competition_pageant_candidate_profiles')->delete();
+Schema::drop('competition_pageant_top_six_tie_decisions');
+Schema::drop('competition_pageant_top_six_order');
+Schema::drop('competition_pageant_top_six_methods');
 echo "PASS Top 6 persistence, finalists-only scoring and preliminary reset guard\n";

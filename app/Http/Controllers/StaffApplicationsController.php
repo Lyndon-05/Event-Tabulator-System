@@ -13,7 +13,7 @@ class StaffApplicationsController
 {
     public function index()
     {
-        $requests = DB::table('competition_staff_requests')->select('id', 'full_name', 'username', 'requested_role', 'status', 'created_at')->orderByDesc('id')->get();
+        $requests = DB::table('competition_staff_requests')->select('id', 'full_name', 'username', 'requested_role', 'status', 'created_at', 'user_id')->orderByDesc('id')->get();
         $employees = DB::table('employee_details as e')->join('users as u', 'u.user_id', '=', 'e.user_id')
             ->where('e.employment_status', 'Active')->where('u.status', 'Active')
             ->orderBy('u.full_name')->get(['u.user_id', 'u.full_name', 'u.username', 'e.employee_code']);
@@ -21,10 +21,45 @@ class StaffApplicationsController
             ->where('s.record_status', 'Active')->where('u.status', 'Active')
             ->orderBy('s.last_name')->orderBy('s.first_name')
             ->get(['u.user_id', 'u.username', 's.first_name', 's.last_name', 's.student_number']);
-        $managedUsers = DB::table('users as u')->where('u.status', 'Active')->whereExists(function ($query) {
+        $managedUsers = DB::table('users as u')->where('u.status', 'Active')->whereNull('u.student_id')->whereNotExists(fn ($q) => $q->selectRaw('1')->from('employee_details as e')->whereColumn('e.user_id', 'u.user_id'))->whereExists(function ($query) {
             $query->selectRaw('1')->from('competition_staff_requests as r')->whereColumn('r.user_id', 'u.user_id')->where('r.status', 'Approved');
         })->orderBy('u.full_name')->get(['u.user_id', 'u.full_name', 'u.username', 'u.must_change_password', 'u.status'])->reject(fn ($user) => \App\Support\EventAdministrator::allows($user));
-        return response()->view('admin.staff-accounts', compact('requests', 'employees', 'students', 'managedUsers'))->header('Cache-Control', 'no-store, private');
+        $eventStaffUserIds = DB::table('user_access_roles as a')->join('access_roles as r', 'r.role_id', '=', 'a.role_id')->where('a.module_code', EventRoles::MODULE)->whereIn('r.role_name', array_values(EventRoles::STAFF))->pluck('a.user_id')->all();
+        return response()->view('admin.staff-accounts', compact('requests', 'employees', 'students', 'managedUsers', 'eventStaffUserIds'))->header('Cache-Control', 'no-store, private');
+    }
+
+    private function managedTarget(int $user, Request $request): object
+    {
+        $target = DB::table('users')->where('user_id', $user)->lockForUpdate()->first();
+        $approved = DB::table('competition_staff_requests')->where('user_id', $user)->where('status', 'Approved')->exists();
+        abort_unless($target && $approved && !$target->student_id && !DB::table('employee_details')->where('user_id', $user)->exists() && (int) $user !== (int) $request->session()->get('admin_id') && !\App\Support\EventAdministrator::allows($target), 404);
+        return $target;
+    }
+
+    public function updateAccount(Request $request, int $user)
+    {
+        $data = $request->validate(['full_name'=>['required','string','max:150'], 'username'=>['required','string','max:50','alpha_dash:ascii']]);
+        $data = array_map('trim', $data);
+        if ($data['full_name'] === '' || $data['username'] === '') throw ValidationException::withMessages(['username'=>'Enter a name and username.']);
+        try {
+            DB::transaction(function () use ($request, $user, $data) {
+                $this->managedTarget($user, $request);
+                if (DB::table('users')->where('username', $data['username'])->where('user_id', '<>', $user)->exists() || DB::table('competition_staff_requests')->where('username', $data['username'])->where(function ($q) use ($user) { $q->whereNull('user_id')->orWhere('user_id', '<>', $user); })->exists()) throw ValidationException::withMessages(['username'=>'This username is already in use.']);
+                DB::table('users')->where('user_id', $user)->update($data);
+                DB::table('competition_staff_requests')->where('user_id', $user)->where('status', 'Approved')->update(['full_name'=>$data['full_name'], 'username'=>$data['username'], 'updated_at'=>now()]);
+            });
+        } catch (UniqueConstraintViolationException $e) { throw ValidationException::withMessages(['username'=>'This username is already in use.']); }
+        return redirect()->route('staff.accounts')->with('success', 'Account details updated.');
+    }
+
+    public function removeAccess(Request $request, int $user)
+    {
+        DB::transaction(function () use ($request, $user) {
+            $this->managedTarget($user, $request);
+            $roles = DB::table('access_roles')->whereIn('role_name', array_values(EventRoles::STAFF))->pluck('role_id');
+            DB::table('user_access_roles')->where('user_id', $user)->where('module_code', EventRoles::MODULE)->whereIn('role_id', $roles)->delete();
+        });
+        return redirect()->route('staff.accounts')->with('success', 'Event staff access removed. The shared account and history were retained.');
     }
 
     public function resetPassword(Request $request, int $user)

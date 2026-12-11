@@ -11,6 +11,7 @@ $checks = [
     'components/staff-shell.blade.php' => ['confirm-actions.js', 'data-confirm-message='],
     'sports/manage-content.blade.php' => ['Create this match?', 'Save these match changes?', 'data-confirm-message='],
     'components/layout.blade.php' => ['confirm-actions.js', 'confirm-actions.css'],
+    'admin/pageant-panel.blade.php' => ['data-category-close', 'data-confirm-message="Save this category and proceed?', 'data-confirm-label="Save category"', "['miss-sports', 'queen-asian']", 'data-allow-lock-updates'],
 ];
 foreach ($checks as $file => $expected) {
     $content = file_get_contents($views.$file);

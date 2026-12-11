@@ -13,11 +13,12 @@ final class EventDeletion
     public static function delete(int $event, string $confirmation): void
     {
         try {
-            DB::transaction(function () use ($event, $confirmation) {
+            $background = DB::transaction(function () use ($event, $confirmation) {
                 $record = DB::table('competitions')->where('event_id',$event)->lockForUpdate()->first();
                 abort_unless($record,404);
                 if ($confirmation !== $record->event_name) throw ValidationException::withMessages(['confirmation'=>'Type the exact event name to confirm deletion.']);
                 if ($record->is_published) throw ValidationException::withMessages(['event'=>'Withdraw or archive the event before deleting it.']);
+                $background = Schema::hasTable('competition_pageant_sheet_themes') && Schema::hasColumn('competition_pageant_sheet_themes', 'image_filename') ? DB::table('competition_pageant_sheet_themes')->where('event_id', $event)->value('image_filename') : null;
                 $entries = DB::table('competition_entries')->where('event_id',$event)->pluck('entry_id');
                 $judges = Schema::hasTable('competition_judges') ? DB::table('competition_judges')->where('event_id',$event)->pluck('assignment_id') : collect();
                 $panel = Schema::hasTable('competition_pageant_panel_judges') ? DB::table('competition_pageant_panel_judges')->where('event_id',$event)->pluck('id') : collect();
@@ -42,6 +43,7 @@ final class EventDeletion
                 $remove('competition_pageant_score_audit','score_id',$categoryScores);
                 foreach (['competition_pageant_division_unlocks','competition_pageant_sheet_unlocks','competition_pageant_division_sheet_locks','competition_pageant_sheet_locks','competition_pageant_category_roster_entries','competition_pageant_category_roster_judges','competition_pageant_category_weights'] as $table) $remove($table,'category_id',$categories);
                 $remove('competition_pageant_category_rosters','category_id',$categories);
+                foreach (['competition_pageant_top_six_tie_decisions', 'competition_pageant_top_six_order', 'competition_pageant_top_six_methods', 'competition_pageant_combined_methods', 'competition_pageant_sheet_themes'] as $table) $remove($table, 'event_id', collect([$event]));
                 $remove('competition_pageant_advancement_entries','event_id',collect([$event]));
                 $remove('competition_pageant_advancements','event_id',collect([$event]));
                 $remove('competition_pageant_category_scores','category_id',$categories);
@@ -64,7 +66,14 @@ final class EventDeletion
                 $remove('competition_criteria','event_id',collect([$event]));
                 $remove('competition_entries','event_id',collect([$event]));
                 DB::table('competitions')->where('event_id',$event)->delete();
+                return $background;
             });
+            if ($background && preg_match('/\A[a-f0-9]{32}\.(jpg|png|webp)\z/', $background)) {
+                try {
+                    $referenced = Schema::hasTable('competition_pageant_sheet_themes') && Schema::hasColumn('competition_pageant_sheet_themes', 'image_filename') && DB::table('competition_pageant_sheet_themes')->where('image_filename', $background)->exists();
+                    if (!$referenced) \App\Http\Controllers\PageantSheetBackgroundController::disk()->delete($background);
+                } catch (\Throwable $exception) { report($exception); }
+            }
         } catch (QueryException $exception) {
             report($exception);
             throw ValidationException::withMessages(['event'=>'Deletion was rolled back because related records or database constraints need administrator review. No partial deletion was committed.']);

@@ -13,6 +13,16 @@
                         <button class="btn-secondary" type="submit" name="decision" value="reject" data-confirm-message="Reject this staff account application?" data-confirm-label="Reject">Reject</button>
                     </form>
                 @endif
+                @if($application->status === 'Approved' && $managedUsers->contains('user_id', $application->user_id))
+                    <details><summary class="btn-secondary">Edit account</summary>
+                        <form class="staff-registration-form" method="POST" action="{{ route('staff.accounts.update', $application->user_id) }}">@csrf @method('PUT')
+                            <label>Full name<input name="full_name" maxlength="150" required value="{{ $application->full_name }}"></label>
+                            <label>Username<input name="username" maxlength="50" required value="{{ $application->username }}"></label>
+                            <button class="btn-primary" type="submit">Save account</button>
+                        </form>
+                    </details>
+                    @if(in_array($application->user_id, $eventStaffUserIds))<form method="POST" action="{{ route('staff.accounts.remove-access', $application->user_id) }}" data-confirm-message="Remove this user's event staff access? Their shared account and event history will remain.">@csrf @method('DELETE')<button class="btn-secondary" type="submit">Remove event access</button></form>@else<span class="staff-account-status is-other">Event access removed</span>@endif
+                @endif
                 </div>
             </article>
         @empty

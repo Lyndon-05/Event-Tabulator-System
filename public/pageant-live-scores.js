@@ -6,6 +6,7 @@
         const close = section.querySelector('[data-category-close] button');
         let pending = false;
         let stopped = false;
+        let locksChanged = false;
         let timer;
         const update = async () => {
             if (pending || stopped || document.hidden) return;
@@ -49,14 +50,18 @@
                     const locked = data.locks_available && data.locked_judge_ids.map(String).includes(row.dataset.progressJudge);
                     const lockState = row.querySelector('[data-lock-state]');
                     if (lockState.dataset.locked !== undefined && lockState.dataset.locked !== String(locked)) {
-                        stopped = true; clearInterval(timer);
-                        if (close) close.disabled = true;
-                        status.textContent = 'A score sheet lock changed. Reload to review or unlock it.';
-                        return;
+                        if (table.dataset.allowLockUpdates === undefined) {
+                            stopped = true; clearInterval(timer);
+                            if (close) close.disabled = true;
+                            status.textContent = 'A score sheet lock changed. Reload to review or unlock it.';
+                            return;
+                        }
+                        locksChanged = true;
                     }
+                    if (lockState.dataset.locked !== undefined) lockState.dataset.locked = String(locked);
                     lockState.textContent = !data.locks_available ? 'Lock status unavailable' : locked ? 'Sheet locked' : 'Sheet not locked';
                 });
-                if (!stopped) status.textContent = 'Scores update automatically every 5 seconds.';
+                if (!stopped) status.textContent = locksChanged ? 'Scores update automatically. Reload to update the sheet unlock controls.' : 'Scores update automatically every 5 seconds.';
             } catch (error) {
                 status.textContent = 'Automatic updates unavailable. Showing the last loaded scores; retrying.';
             } finally {

@@ -54,7 +54,8 @@ class PageantPanelController
         $sheetImagesAvailable = $sheetThemesAvailable && \Illuminate\Support\Facades\Schema::hasColumn('competition_pageant_sheet_themes', 'image_filename');
         $sheetThemes = \App\Support\PageantSheetTheme::forEvents($events->pluck('event_id'));
         $sheetImages = $sheetImagesAvailable ? DB::table('competition_pageant_sheet_themes')->whereIn('event_id', $events->pluck('event_id'))->whereNotNull('image_filename')->pluck('event_id')->all() : [];
-        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles', 'photoParticipantIds', 'sheetThemesAvailable', 'sheetImagesAvailable', 'sheetThemes', 'sheetImages'));
+        $setupMissing = $edition ? \App\Support\PageantSetup::missing($edition) : [];
+        return view('admin.pageant-panel', compact('events', 'editions', 'edition', 'judges', 'tabulators', 'categories', 'scores', 'candidates', 'scoringCandidates', 'advancementNotice', 'sheetLocks', 'sheetLocksAvailable', 'sheetUnlocksAvailable', 'selected', 'names', 'divisionsAvailable', 'divisions', 'divisionLocksAvailable', 'divisionLocks', 'profilesAvailable', 'profiles', 'photoParticipantIds', 'sheetThemesAvailable', 'sheetImagesAvailable', 'sheetThemes', 'sheetImages', 'setupMissing'));
     }
 
     public function updateTheme(Request $request, int $event)

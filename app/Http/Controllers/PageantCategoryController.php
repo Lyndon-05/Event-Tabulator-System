@@ -39,6 +39,7 @@ class PageantCategoryController
         DB::transaction(function () use ($event) {
             $pageant = DB::table('competitions')->where('event_id', $event)->lockForUpdate()->first();
             abort_unless($pageant && strtolower(trim($pageant->event_category)) === 'pageant', 404);
+            \App\Support\PageantSetup::ensureReady($pageant);
             if (DB::table('competition_pageant_categories')->where('event_id', $event)->exists()) throw ValidationException::withMessages(['maximums'=>'Categories have already been configured.']);
             if (!\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_category_weights')) throw ValidationException::withMessages(['criteria'=>'Pageant criteria storage is unavailable. Contact the administrator.']);
             $criteria = DB::table('competition_criteria')->where('event_id', $event)->orderBy('display_order')->orderBy('criterion_id')->lockForUpdate()->get();
@@ -63,10 +64,11 @@ class PageantCategoryController
             DB::transaction(function () use ($category, $data, $user) {
                 $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
                 abort_unless($item, 404);
-                DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
+                $event = DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
                 $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
                 $judge = DB::table('competition_pageant_panel_judges')->where('id', $data['judge_id'])->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->first();
                 abort_unless($judge && (int) $judge->active_user_id === (int) $user->user_id, 403);
+                \App\Support\PageantSetup::ensureReady($event);
                 $division = $this->divisionForEvent($item->event_id, $data['division'] ?? null);
                 if ($division !== null && DB::table('competition_pageant_division_sheet_locks')->where('category_id',$category)->where('judge_id',$judge->id)->where('division',$division)->exists()) throw ValidationException::withMessages(['scores'=>'This division score sheet is locked.']);
                 if (\Illuminate\Support\Facades\Schema::hasTable('competition_pageant_sheet_locks') && DB::table('competition_pageant_sheet_locks')->where('category_id', $category)->where('judge_id', $judge->id)->exists()) throw ValidationException::withMessages(['scores'=>'This score sheet is locked and cannot be edited.']);
@@ -183,10 +185,11 @@ class PageantCategoryController
         DB::transaction(function () use ($request, $category) {
             $item = DB::table('competition_pageant_categories')->where('id', $category)->first();
             abort_unless($item, 404);
-            DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
+            $event = DB::table('competitions')->where('event_id', $item->event_id)->lockForUpdate()->first();
             $item = DB::table('competition_pageant_categories')->where('id', $category)->lockForUpdate()->first();
             $current = DB::table('competition_pageant_categories')->where('event_id', $item->event_id)->whereNull('closed_at')->orderBy('category_order')->value('id');
             if ((int) $current !== $category) throw ValidationException::withMessages(['category'=>'Only the current category can be saved.']);
+            \App\Support\PageantSetup::ensureReady($event);
             foreach (['competition_pageant_category_rosters', 'competition_pageant_category_roster_judges', 'competition_pageant_category_roster_entries'] as $table) if (!\Illuminate\Support\Facades\Schema::hasTable($table)) throw ValidationException::withMessages(['category'=>'Category roster storage is unavailable. Contact the administrator.']);
             $judges = DB::table('competition_pageant_panel_judges')->where('event_id', $item->event_id)->whereNull('deleted_at')->lockForUpdate()->get(['id', 'label']);
             $eligible = \App\Support\PageantAdvancement::entries($item);

@@ -129,11 +129,16 @@ try { App\Support\EventDeletion::delete(2,'wrong'); check(false,'wrong deletion 
 $controller->publish($makeRequest(DB::table('competitions')->where('event_id',2)->value('publication_version')),2);
 try { App\Support\EventDeletion::delete(2,'Public Sentinel'); check(false,'published deletion denied'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competitions')->where('event_id',2)->exists(),'published deletion denied'); }
 $controller->withdraw($makeRequest(DB::table('competitions')->where('event_id',2)->value('publication_version')),2);
+foreach (['competition_pageant_sheet_themes','competition_pageant_combined_methods','competition_pageant_top_six_methods','competition_pageant_top_six_order','competition_pageant_top_six_tie_decisions'] as $table) {
+    Schema::create($table, function (Blueprint $t) { $t->integer('event_id'); $t->foreign('event_id')->references('event_id')->on('competitions'); });
+    DB::table($table)->insert([['event_id'=>1], ['event_id'=>2]]);
+}
 Schema::create('unrecognized_event_dependency', function (Blueprint $t) { $t->integer('event_id'); $t->foreign('event_id')->references('event_id')->on('competitions'); });
 DB::table('unrecognized_event_dependency')->insert(['event_id'=>2]);
-try { App\Support\EventDeletion::delete(2,'Public Sentinel'); check(false,'unknown dependency blocks deletion'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competition_entries')->where('event_id',2)->count()===2 && DB::table('competition_results')->count()===3, 'unknown dependency rolls back all deletion'); }
+try { App\Support\EventDeletion::delete(2,'Public Sentinel'); check(false,'unknown dependency blocks deletion'); } catch (Illuminate\Validation\ValidationException $e) { check(DB::table('competition_entries')->where('event_id',2)->count()===2 && DB::table('competition_results')->count()===3 && DB::table('competition_pageant_sheet_themes')->where('event_id',2)->exists(), 'unknown dependency rolls back all deletion'); }
 DB::table('unrecognized_event_dependency')->delete();
 App\Support\EventDeletion::delete(2,'Public Sentinel');
 check(!DB::table('competitions')->where('event_id',2)->exists() && DB::table('competition_entries')->where('event_id',2)->count()===0 && DB::table('competition_participants')->count()===3 && DB::table('users')->count()===1, 'permanent deletion removes event records but keeps shared people');
+foreach (['competition_pageant_sheet_themes','competition_pageant_combined_methods','competition_pageant_top_six_methods','competition_pageant_top_six_order','competition_pageant_top_six_tie_decisions'] as $table) check(!DB::table($table)->where('event_id',2)->exists() && DB::table($table)->where('event_id',1)->exists(), "$table deletion is scoped to event");
 echo "\n$checks checks, $failures failures\n";
 exit($failures ? 1 : 0);

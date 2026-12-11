@@ -19,6 +19,14 @@ async function run() {
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(cell.textContent, '18.50');
     assert.equal(count.textContent, '1 / 1 scores'); assert.equal(state.textContent, 'Complete');
+    table.dataset.allowLockUpdates = '';
+    data.locked_judge_ids = [2]; await poll();
+    assert.equal(button.disabled, false);
+    assert.equal(lockState.textContent, 'Sheet locked');
+    assert.match(status.textContent, /unlock controls/);
+    data.locked_judge_ids = []; await poll();
+    assert.equal(button.disabled, false);
+    assert.equal(lockState.textContent, 'Sheet not locked');
     fail = true; await poll();
     assert.equal(cell.textContent, '18.50');
     assert.match(status.textContent, /unavailable/);

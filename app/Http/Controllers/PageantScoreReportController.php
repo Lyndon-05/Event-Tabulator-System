@@ -7,6 +7,23 @@ use Illuminate\Support\Facades\Schema;
 
 class PageantScoreReportController
 {
+    public function combined(\Illuminate\Http\Request $request, int $event)
+    {
+        $pageant = DB::table('competitions')->where('event_id', $event)->first();
+        abort_unless($pageant && strtolower(trim((string) $pageant->event_category)) === 'pageant' && (\App\Support\PageantNames::is($pageant->event_name, 'miss-sports') || \App\Support\PageantNames::is($pageant->event_name, 'queen-asian')), 404);
+        $method = \App\Support\PageantCombinedSettings::method($event);
+        if (!$method) throw \Illuminate\Validation\ValidationException::withMessages(['event'=>'No scoring system was saved for this event. An administrator data review is required.']);
+        $result = \App\Support\PageantCombinedTopFive::calculate($event, $method);
+        $profiles = Schema::hasTable('competition_pageant_candidate_profiles') ? DB::table('competition_pageant_candidate_profiles')->where('event_id', $event)->get()->keyBy('entry_id') : collect();
+        foreach ($result['rows'] as &$row) {
+            $profile = $profiles->get($row['entry']->entry_id);
+            $row['number'] = $profile->production_number ?? $row['entry']->entry_code;
+            $row['name'] = trim((string) ($profile->display_name ?? '')) ?: trim($row['entry']->first_name.' '.$row['entry']->last_name);
+        }
+        unset($row);
+        return response()->view('admin.pageant-combined-top-five', compact('pageant', 'method', 'result'))->header('Cache-Control', 'no-store, private');
+    }
+
     public function category(int $category)
     {
         $event = DB::table('competition_pageant_categories')->where('id', $category)->value('event_id');
